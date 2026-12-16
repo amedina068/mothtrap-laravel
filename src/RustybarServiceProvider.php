@@ -13,7 +13,10 @@ use Monolog\Level as MonologLevel;
 use Monolog\Logger;
 use Rustybar\Client;
 use Rustybar\Laravel\Console\TestCommand;
+use Rustybar\Laravel\Integrations\BreadcrumbIntegration;
+use Rustybar\Laravel\Integrations\ConsoleIntegration;
 use Rustybar\Laravel\Integrations\EventContext;
+use Rustybar\Laravel\Integrations\QueueIntegration;
 use Rustybar\Laravel\Logging\RustybarLogHandler;
 use Rustybar\Level;
 use Rustybar\Rustybar as GlobalRustybar;
@@ -52,7 +55,12 @@ final class RustybarServiceProvider extends ServiceProvider
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
+        $config = $this->config();
+        $breadcrumbs = is_array($config['breadcrumbs'] ?? null) ? $config['breadcrumbs'] : [];
         (new EventContext($this->app, $manager))->register($events);
+        (new QueueIntegration($this->app, $client, (bool) ($breadcrumbs['queue'] ?? true)))->register($events);
+        (new ConsoleIntegration($client, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
+        (new BreadcrumbIntegration($client, $breadcrumbs))->register($events);
 
         $this->app->terminating(static function () use ($client): void {
             $client->flush();
@@ -119,4 +127,14 @@ final class RustybarServiceProvider extends ServiceProvider
         };
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function config(): array
+    {
+        $config = $this->app->make('config')->get('rustybar');
+
+        /** @var array<string, mixed> */
+        return is_array($config) ? $config : [];
+    }
 }

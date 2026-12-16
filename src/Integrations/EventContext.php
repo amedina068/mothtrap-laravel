@@ -18,7 +18,8 @@ use Throwable;
 
 /**
  * Adds the Laravel data to each event at capture time: the user, the
- * request, the route and the framework context.
+ * request, the route and the framework context. It also resets the scope
+ * for each Octane request.
  */
 final class EventContext
 {
@@ -42,6 +43,15 @@ final class EventContext
             $this->client->getScope()
                 ->setTransaction(self::transaction($event->request, $route))
                 ->setContext('framework', $this->framework($route));
+        });
+
+        // Octane keeps the app between requests, so each request starts with
+        // a clean scope.
+        $events->listen('Laravel\Octane\Events\RequestReceived', function (): void {
+            $this->client->getScope()->clear();
+        });
+        $events->listen('Laravel\Octane\Events\RequestTerminated', function (): void {
+            $this->client->flush();
         });
     }
 

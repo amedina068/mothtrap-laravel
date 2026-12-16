@@ -69,6 +69,7 @@ final class ClientFactory
             'register_error_handlers' => false,
             'collect_request' => false,
             'before_send' => self::callable($app, $config['before_send'] ?? null),
+            'state_store' => new CacheStateStore($app, is_string($config['cache_store'] ?? null) ? $config['cache_store'] : null),
             'sdk' => [
                 'name' => self::SDK_NAME,
                 'version' => self::VERSION,

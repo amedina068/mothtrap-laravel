@@ -27,6 +27,9 @@ final class ServiceProviderTest extends TestCase
 
         self::assertSame('never', $config['request_body']);
         self::assertFalse($config['send_user_email']);
+        self::assertFalse($config['breadcrumbs']['queries']);
+        self::assertFalse($config['breadcrumbs']['query_bindings']);
+        self::assertTrue($config['breadcrumbs']['logs']);
     }
 
     public function test_the_config_can_be_published(): void
@@ -60,6 +63,7 @@ final class ServiceProviderTest extends TestCase
         self::assertSame($id, $batch['items'][0]['id']);
         self::assertSame('rustybar.php.laravel', $batch['sdk']['name']);
         self::assertContains('exception_handler', $batch['sdk']['integrations']);
+        self::assertContains('queue', $batch['sdk']['integrations']);
         self::assertContains(['name' => 'composer:rustybar/rustybar-laravel', 'version' => '0.1.0'], $batch['sdk']['packages']);
         self::assertSame('laravel', $batch['items'][0]['data']['contexts']['framework']['name']);
     }

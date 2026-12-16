@@ -21,6 +21,18 @@ final class LogChannelTest extends TestCase
         self::assertSame(['order' => 42, 'tenant' => 'acme'], $event['extra']);
     }
 
+    public function test_a_record_below_the_level_is_only_a_breadcrumb(): void
+    {
+        Log::info('Cart loaded', ['items' => 2]);
+        Log::warning('Stock is low');
+        $event = $this->onlyEvent();
+
+        self::assertSame('warning', $event['level']);
+        self::assertSame('Cart loaded', $event['breadcrumbs'][0]['message']);
+        self::assertSame('log', $event['breadcrumbs'][0]['category']);
+        self::assertSame(['items' => 2], $event['breadcrumbs'][0]['data']);
+    }
+
     public function test_the_levels_map_to_the_protocol(): void
     {
         $this->app['config']->set('logging.channels.everything', ['driver' => 'rustybar', 'level' => 'debug', 'name' => 'everything']);

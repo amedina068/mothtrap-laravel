@@ -47,6 +47,17 @@ return [
 
     'max_breadcrumbs' => 50,
 
+    'breadcrumbs' => [
+        'logs' => true,
+        'cache' => true,
+        'http_client' => true,
+        'queue' => true,
+        'commands' => true,
+        'routes' => true,
+        'queries' => false,
+        'query_bindings' => false,
+    ],
+
     // A class name or a [class, method] pair. The method gets the event and
     // the exception, and returns the event or null to drop it.
     'before_send' => null,
@@ -58,5 +69,9 @@ return [
     // The total timeout and the connect timeout of one request, in seconds.
     'timeout' => 2.0,
     'connect_timeout' => 1.0,
+
+    // The cache store for the turn-off state and the rate limits. null is the
+    // default store.
+    'cache_store' => env('RUSTYBAR_CACHE_STORE'),
 
 ];

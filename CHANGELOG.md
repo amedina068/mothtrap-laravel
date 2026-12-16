@@ -10,8 +10,13 @@ All notable changes to `rustybar/rustybar-laravel` are in this file. The format 
 
 - The service provider with auto-discovery, the `Rustybar` facade and `config/rustybar.php`.
 - Exception reports through the `reportable` callback of the Laravel exception handler.
-- The `rustybar` log channel. A logged exception that the handler already sent makes no second event.
+- The `rustybar` log channel. A record below the level of the channel becomes a breadcrumb. A logged exception that the handler already sent makes no second event.
+- A scope for each queue job, with `contexts.job` and the job class as the transaction.
+- `contexts.command` for console commands, and events for failed scheduled tasks.
 - The user from `Auth::user()` with the privacy options, and `Rustybar::resolveUserUsing()`.
 - The request data, the route template as the transaction and `contexts.framework`.
+- Breadcrumbs for logs, cache, the HTTP client, routes, queue jobs and commands. SQL queries and their bindings are off by default.
 - The release from `RUSTYBAR_RELEASE` or `.git/HEAD`.
+- The send state in the Laravel cache, so all workers stop after a `429` or a refused key.
+- The scope reset for each Octane request.
 - `php artisan rustybar:test`.

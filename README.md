@@ -1,6 +1,6 @@
 # rustybar-laravel
 
-The Laravel SDK of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. It sends exceptions and log records to the rustybar ingest protocol v1. It uses [`rustybar/rustybar-php`](../rustybar-php).
+The Laravel SDK of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. It sends exceptions, log records, failed queue jobs and failed commands to the rustybar ingest protocol v1. It uses [`rustybar/rustybar-php`](../rustybar-php).
 
 > The source of this package is in the monorepo [amedina068/rustybar-sdks](https://github.com/amedina068/rustybar-sdks). The repo that Packagist reads is a read-only mirror. Send issues and pull requests to the monorepo.
 
@@ -64,12 +64,14 @@ php artisan vendor:publish --tag=rustybar-config
 | Source | Event |
 |---|---|
 | The exception handler | The package adds a `reportable` callback. Laravel applies `dontReport`, `report()` and the throttle rules before the SDK sees the exception. |
-| The `rustybar` log channel | Each record at or above the level of the channel. |
+| The `rustybar` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
+| Queue jobs | A failed job has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. |
+| Console commands | A failed command has `contexts.command` and the command name as the transaction. A failed scheduled task is sent with `contexts.schedule`. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `rustybar` channel, the channel skips it.
 
-The package sends the events after the response, in the `terminate` phase.
+The package sends the events after the response, in the `terminate` phase. A queue worker sends after each job.
 
 ## Users and privacy
 
@@ -96,6 +98,19 @@ The options above still decide which fields leave the app.
 
 The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`.
 
+## Breadcrumbs
+
+| Key in `breadcrumbs` | Default | Breadcrumb |
+|---|---|---|
+| `logs` | on | Each log record. |
+| `cache` | on | Cache hit, missed, written and forgotten, with the key. |
+| `http_client` | on | Each call of the `Http` client: method, URL and status. The scrubber removes sensitive query values. |
+| `routes` | on | The matched route. |
+| `queue` | on | The start and the failure of each job. |
+| `commands` | on | The start and the end of each command. |
+| `queries` | off | Each SQL query, with the connection and the time. |
+| `query_bindings` | off | The bindings of each query. This needs `queries`. |
+
 ## Configuration
 
 | Key | Variable | Default |
@@ -115,6 +130,7 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | `max_breadcrumbs` | | `50` |
 | `before_send` | | `null`, an invokable class or a `[class, method]` pair |
 | `timeout`, `connect_timeout` | | `2.0` and `1.0` seconds |
+| `cache_store` | `RUSTYBAR_CACHE_STORE` | the default store |
 
 The SDK sends nothing when `url` or `key` is empty. Each SDK problem goes to the PHP error log one time, with the prefix `[rustybar]`.
 
@@ -128,6 +144,10 @@ php artisan config:cache
 ```
 
 Without this variable, the SDK reads the commit from `.git/HEAD`. The config cache keeps the value until the next `config:cache`.
+
+### The send state
+
+After a `429` answer or a refused key, the SDK stops the sends. It keeps this state in the Laravel cache, so all PHP workers stop together. A refused key stops the sends for 10 minutes. If the cache fails, the state stays in the process.
 
 ## Tests of your app
 

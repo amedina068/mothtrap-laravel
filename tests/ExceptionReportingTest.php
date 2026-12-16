@@ -44,13 +44,15 @@ final class ExceptionReportingTest extends TestCase
         self::assertSame('testing', $event['environment']);
     }
 
-    public function test_the_controller_action_is_there(): void
+    public function test_the_controller_action_and_the_route_breadcrumb_are_there(): void
     {
         $this->post('/checkout', ['password' => 'hunter2'])->assertStatus(500);
         $event = $this->onlyEvent();
 
         self::assertSame('POST /checkout', $event['transaction']);
         self::assertSame(Fixtures\CheckoutController::class . '@store', $event['contexts']['framework']['action']);
+        self::assertSame('POST /checkout', $event['breadcrumbs'][0]['message']);
+        self::assertSame('navigation', $event['breadcrumbs'][0]['type']);
         self::assertSame(Fixtures\CheckoutController::class . '::store', $event['exceptions'][0]['frames'][0]['function']);
     }
 
