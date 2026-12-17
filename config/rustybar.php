@@ -71,7 +71,8 @@ return [
     'connect_timeout' => 1.0,
 
     // The cache store for the turn-off state and the rate limits. null is the
-    // default store.
+    // default store. Use a store that all workers share, for example redis.
+    // The key names have a hash of the URL and the key.
     'cache_store' => env('RUSTYBAR_CACHE_STORE'),
 
 ];

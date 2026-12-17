@@ -32,13 +32,19 @@ final class TestCommand extends Command
             return self::FAILURE;
         }
 
+        // The command does not turn on an SDK that the app turned off (audit P14).
+        if (! filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+            $this->error('RUSTYBAR_ENABLED is false, so the SDK sends nothing. Set RUSTYBAR_ENABLED=true, then run php artisan config:clear.');
+
+            return self::FAILURE;
+        }
+
         $logged = [];
         $options = ClientFactory::options($this->laravel, $config);
         // A fresh state: the test sends also when an earlier refusal turned
         // off the app client. One request, with no retry.
         $options['state_store'] = new MemoryStateStore();
         $options['mode'] = 'request';
-        $options['enabled'] = true;
         $options['sample_rate'] = 1.0;
         $options['before_send'] = null;
         $options['logger'] = static function (string $message) use (&$logged): void {
@@ -49,7 +55,7 @@ final class TestCommand extends Command
             $options['transport'] = $this->laravel->make(\Rustybar\Transport\TransportInterface::class);
         }
         $client = new Client(new Options($options));
-        $url = rtrim(is_string($config['url']) ? $config['url'] : '', '/');
+        $url = self::withoutUserInfo(rtrim(is_string($config['url']) ? $config['url'] : '', '/'));
 
         $this->line('Sending to ' . $url . '/api/ingest/v1/batch');
         $exceptionId = $client->captureException(
@@ -95,6 +101,15 @@ final class TestCommand extends Command
         $this->line(self::fix($result->code, $result->status));
 
         return self::FAILURE;
+    }
+
+    /**
+     * Removes the user name and the password from a URL, so the output does
+     * not show them (audit P14).
+     */
+    private static function withoutUserInfo(string $url): string
+    {
+        return (string) preg_replace('#^([a-z][a-z0-9+.\-]*://)[^/@]*@#i', '$1', $url);
     }
 
     private static function fix(?string $code, int $status): string
