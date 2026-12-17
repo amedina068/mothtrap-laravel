@@ -1,8 +1,8 @@
 # rustybar-laravel
 
-The Laravel SDK of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. It sends exceptions, log records, failed queue jobs and failed commands to the rustybar ingest protocol v1. It uses [`rustybar/rustybar-php`](../rustybar-php).
+The Laravel SDK of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. It sends exceptions, log records, failed queue jobs and failed commands to the rustybar ingest protocol v1. It uses [`rustybar/rustybar-php`](https://github.com/amedina068/rustybar-php).
 
-> The source of this package is in the monorepo [amedina068/rustybar-sdks](https://github.com/amedina068/rustybar-sdks). The repo that Packagist reads is a read-only mirror. Send issues and pull requests to the monorepo.
+> Packagist does not have `rustybar/rustybar-laravel` and `rustybar/rustybar-php` yet. [`docs/RELEASING.md`](docs/RELEASING.md) lists the steps before the first release.
 
 ## Support
 
@@ -192,6 +192,41 @@ These features need a newer rustybar server, and come in a later SDK version:
 
 - `php artisan rustybar:deploy` sends a `deploy` item (protocol 1.1, rustybar v0.5).
 - `->rustybarMonitor()` on a scheduled task sends check-ins (protocol 1.2, rustybar v0.6).
+
+## Development
+
+You need PHP 8.2 or later with Composer, Node 22.12 or later, and git.
+
+```sh
+git clone https://github.com/amedina068/rustybar-laravel.git
+cd rustybar-laravel
+composer install
+scripts/fetch-protocol.sh
+```
+
+Composer gets `rustybar/rustybar-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `rustybar/rustybar-php`, remove that entry.
+
+`scripts/fetch-protocol.sh` clones the [rustybar-protocol](https://github.com/amedina068/rustybar-protocol) tag of `.protocol-ref` into `.rustybar-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
+
+| Check | Command |
+|---|---|
+| Tests | `vendor/bin/phpunit` |
+| Format | `vendor/bin/pint --test` |
+| Static analysis (level max) | `vendor/bin/phpstan analyse` |
+| Version and CHANGELOG | `php scripts/check-version.php` |
+| Contract suite | `node .rustybar-protocol/contract/runner/run.mjs --root .` |
+
+The contract suite runs the `laravel-11`, `laravel-12` and `laravel-13` drivers of `contract/drivers/` against the scenarios of the pinned protocol tag. Each driver is a small Testbench app that installs this repo through a path repository.
+
+To test with another Laravel version:
+
+```sh
+composer require "laravel/framework:11.*" "orchestra/testbench:9.*" --dev --no-update
+composer update --with-all-dependencies
+vendor/bin/phpunit
+```
+
+[`docs/RELEASING.md`](docs/RELEASING.md) describes the release to Packagist.
 
 ## License
 

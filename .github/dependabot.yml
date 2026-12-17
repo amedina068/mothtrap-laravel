@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: composer
+    directories:
+      - /
+      - /contract/drivers/laravel-11
+      - /contract/drivers/laravel-12
+      - /contract/drivers/laravel-13
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      composer-dev:
+        dependency-type: development

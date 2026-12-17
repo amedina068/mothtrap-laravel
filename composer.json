@@ -10,10 +10,10 @@
             "homepage": "https://amedina.me"
         }
     ],
-    "homepage": "https://github.com/amedina068/rustybar-sdks/tree/main/php/rustybar-laravel",
+    "homepage": "https://github.com/amedina068/rustybar-laravel",
     "support": {
-        "issues": "https://github.com/amedina068/rustybar-sdks/issues",
-        "source": "https://github.com/amedina068/rustybar-sdks"
+        "issues": "https://github.com/amedina068/rustybar-laravel/issues",
+        "source": "https://github.com/amedina068/rustybar-laravel"
     },
     "require": {
         "php": "^8.2",
@@ -33,14 +33,9 @@
     },
     "repositories": [
         {
-            "type": "path",
-            "url": "../rustybar-php",
-            "options": {
-                "symlink": true,
-                "versions": {
-                    "rustybar/rustybar-php": "0.1.x-dev"
-                }
-            }
+            "type": "vcs",
+            "url": "https://github.com/amedina068/rustybar-php",
+            "no-api": true
         }
     ],
     "autoload": {
@@ -75,6 +70,5 @@
     "config": {
         "sort-packages": true
     },
-    "minimum-stability": "dev",
     "prefer-stable": true
 }

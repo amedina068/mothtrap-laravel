@@ -1,0 +1,31 @@
+{
+    "name": "rustybar/contract-driver-laravel-12",
+    "description": "The Laravel 12 app of the contract suite.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "12.*",
+        "orchestra/testbench": "10.*",
+        "rustybar/rustybar-laravel": "0.1.x-dev",
+        "rustybar/rustybar-php": "^0.1"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../..",
+            "options": {"symlink": true, "versions": {"rustybar/rustybar-laravel": "0.1.x-dev"}}
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/amedina068/rustybar-php",
+            "no-api": true
+        }
+    ],
+    "config": {
+        "sort-packages": true,
+        "policy": {"advisories": {"block": false}},
+        "audit": {"block-insecure": false}
+    },
+    "prefer-stable": true
+}
