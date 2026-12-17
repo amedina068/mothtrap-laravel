@@ -4,6 +4,13 @@ All notable changes to `rustybar/rustybar-laravel` are in this file. The format 
 
 ## [Unreleased]
 
+### Security
+
+- The message of a `QueryException` is sent without the SQL and the bindings (audit P1).
+- `rustybar:test` does not run when `RUSTYBAR_ENABLED` is `false`, and prints the URL without user info (audit P14).
+- An Octane request calls `Client::reset()`, so a pushed scope of an earlier request goes away (audit P17).
+- The package requires `rustybar/rustybar-php` `^0.1.1`. That version scrubs secret values in messages, hides the key, refuses unsafe URLs, keeps a copy of the breadcrumb data, stops a capture inside `before_send` or the log channel, caps `Retry-After` and puts a hash of the URL and the key in the cache key names (audit P1 to P13).
+
 ## [0.1.0] - not released
 
 ### Added

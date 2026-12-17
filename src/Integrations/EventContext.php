@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
@@ -46,9 +47,9 @@ final class EventContext
         });
 
         // Octane keeps the app between requests, so each request starts with
-        // a clean scope.
+        // a clean scope and no pushed scope (audit P17).
         $events->listen('Laravel\Octane\Events\RequestReceived', function (): void {
-            $this->client->getScope()->clear();
+            $this->client->reset();
         });
         $events->listen('Laravel\Octane\Events\RequestTerminated', function (): void {
             $this->client->flush();
@@ -61,6 +62,7 @@ final class EventContext
      */
     public function process(array $event, ?Throwable $hint): array
     {
+        $event = self::cutQueryExceptions($event);
         $event = $this->addUser($event);
         $event = $this->addRequest($event);
         $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
@@ -191,6 +193,48 @@ final class EventContext
         }
 
         return $event;
+    }
+
+    /**
+     * The message of a QueryException has the SQL with the bindings, for
+     * example the email and the password hash of a user. The SDK sends the
+     * message without that part (audit P1). The driver message stays, and
+     * the scrubber filters the values in it.
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private static function cutQueryExceptions(array $event): array
+    {
+        if (! is_array($event['exceptions'] ?? null)) {
+            return $event;
+        }
+        foreach ($event['exceptions'] as $index => $exception) {
+            if (is_array($exception) && is_string($exception['type'] ?? null) && is_string($exception['message'] ?? null)
+                && is_a($exception['type'], QueryException::class, true)) {
+                $exception['message'] = self::withoutSql($exception['message']);
+                $event['exceptions'][$index] = $exception;
+            }
+        }
+
+        return $event;
+    }
+
+    /**
+     * Cuts the message at " (Connection: " (Laravel 11 and later) or at
+     * " (SQL: " (older versions).
+     */
+    public static function withoutSql(string $message): string
+    {
+        $cut = null;
+        foreach ([' (Connection: ', ' (SQL: '] as $marker) {
+            $position = strpos($message, $marker);
+            if ($position !== false && ($cut === null || $position < $cut)) {
+                $cut = $position;
+            }
+        }
+
+        return $cut === null ? $message : substr($message, 0, $cut);
     }
 
     public static function transaction(Request $request, Route $route): string

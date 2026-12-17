@@ -4772,14 +4772,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "0ce3e2ddfd9eef936da8a9a2ede474a0f86986d1"
+                "reference": "6d07c7af2b1385efca98619d7d5daadf9bb32fb6"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
                 "php": "^8.2",
-                "rustybar/rustybar-php": "^0.1"
+                "rustybar/rustybar-php": "^0.1.1"
             },
             "require-dev": {
                 "larastan/larastan": "^3.4",
@@ -4860,16 +4860,16 @@
         },
         {
             "name": "rustybar/rustybar-php",
-            "version": "v0.1.0",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/rustybar-php",
-                "reference": "5bea5c284fe35062a232d0ef0baed32a28d91375"
+                "reference": "b0246d527f910faa9a0edd65c81a6790efd9865e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/rustybar-php/zipball/5bea5c284fe35062a232d0ef0baed32a28d91375",
-                "reference": "5bea5c284fe35062a232d0ef0baed32a28d91375",
+                "url": "https://api.github.com/repos/amedina068/rustybar-php/zipball/b0246d527f910faa9a0edd65c81a6790efd9865e",
+                "reference": "b0246d527f910faa9a0edd65c81a6790efd9865e",
                 "shasum": ""
             },
             "require": {
@@ -4942,7 +4942,7 @@
                 "issues": "https://github.com/amedina068/rustybar-php/issues",
                 "source": "https://github.com/amedina068/rustybar-php"
             },
-            "time": "2026-12-17T04:04:40+00:00"
+            "time": "2026-12-17T04:42:20+00:00"
         },
         {
             "name": "sebastian/cli-parser",

@@ -51,7 +51,7 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    php artisan rustybar:test
    ```
 
-   The command prints the answer of the server, the event ids and a link to the issues. If the server refuses the test, the command prints the error code and the fix, and exits with code 1.
+   The command prints the answer of the server, the event ids and a link to the issues. If the server refuses the test, the command prints the error code and the fix, and exits with code 1. If `RUSTYBAR_ENABLED` is `false`, the command sends nothing and exits with code 1. The command prints the URL without a user name or a password.
 
 To change more settings, publish the config file:
 
@@ -70,6 +70,10 @@ php artisan vendor:publish --tag=rustybar-config
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `rustybar` channel, the channel skips it.
+
+The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
+
+Under Octane, each request starts with `Client::reset()`: the base scope, with no data and no pushed scope.
 
 The package sends the events after the response, in the `terminate` phase. A queue worker sends after each job.
 
@@ -96,7 +100,7 @@ Rustybar::resolveUserUsing(fn ($user) => [
 
 The options above still decide which fields leave the app.
 
-The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`.
+The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. `X-Forwarded-For` needs `RUSTYBAR_SEND_USER_IP`. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`. It also removes secret values in free text, such as email addresses and tokens in exception and log messages. The "Privacy defaults" section of the [rustybar-php README](https://github.com/amedina068/rustybar-php#privacy-defaults) lists the rules.
 
 ## Breadcrumbs
 
@@ -115,7 +119,7 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 
 | Key | Variable | Default |
 |---|---|---|
-| `url` | `RUSTYBAR_URL` | none |
+| `url` | `RUSTYBAR_URL` | none. It must start with `https://`, or `http://` for `localhost`, `127.0.0.1`, `::1` and `*.test`. It must have no user name and no password. |
 | `key` | `RUSTYBAR_KEY` | none |
 | `enabled` | `RUSTYBAR_ENABLED` | `true` |
 | `environment` | `RUSTYBAR_ENVIRONMENT` | `APP_ENV` |
@@ -147,7 +151,9 @@ Without this variable, the SDK reads the commit from `.git/HEAD`. The config cac
 
 ### The send state
 
-After a `429` answer or a refused key, the SDK stops the sends. It keeps this state in the Laravel cache, so all PHP workers stop together. A refused key stops the sends for 10 minutes. If the cache fails, the state stays in the process.
+After a `429` answer or a refused key, the SDK stops the sends. It keeps this state in the Laravel cache, so all PHP workers stop together. A refused key stops the sends for 10 minutes. A `429` stops the sends for at most 300 seconds. If the cache fails, the state stays in the process.
+
+`cache_store` (`RUSTYBAR_CACHE_STORE`) is the name of a store in `config/cache.php`. With `null`, the package uses the default store. Use a store that all workers of the app share, for example `redis`. The cache keys are `rustybar.<hash>.disabled` and `rustybar.<hash>.limits`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
 
 ## Tests of your app
 
@@ -179,6 +185,9 @@ The rustybar server keeps each rollbar-laravel issue when the app moves. The mig
 | Output | Fix |
 |---|---|
 | `RUSTYBAR_URL or RUSTYBAR_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
+| `RUSTYBAR_ENABLED is false` | Set `RUSTYBAR_ENABLED=true`, then run `php artisan config:clear`. |
+| `The URL must start with https://` | Use `https://` in `RUSTYBAR_URL`. |
+| `The URL has user info` | Remove the user name and the password from `RUSTYBAR_URL`. |
 | `missing_key`, `malformed_key` | Use the server key. It starts with `rbs_`. |
 | `invalid_key` | Copy the current server key from the Keys page. |
 | `key_disabled` | Turn the key on, or use another key. |
