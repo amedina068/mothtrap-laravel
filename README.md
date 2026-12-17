@@ -119,7 +119,7 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 
 | Key | Variable | Default |
 |---|---|---|
-| `url` | `RUSTYBAR_URL` | none. It must start with `https://`, or `http://` for `localhost`, `127.0.0.1`, `::1` and `*.test`. It must have no user name and no password. |
+| `url` | `RUSTYBAR_URL` | none. It must start with `https://`, or `http://` for an internal host (see [HTTP in Docker](#http-in-docker)). It must have no user name and no password. |
 | `key` | `RUSTYBAR_KEY` | none |
 | `enabled` | `RUSTYBAR_ENABLED` | `true` |
 | `environment` | `RUSTYBAR_ENVIRONMENT` | `APP_ENV` |
@@ -155,6 +155,23 @@ After a `429` answer or a refused key, the SDK stops the sends. It keeps this st
 
 `cache_store` (`RUSTYBAR_CACHE_STORE`) is the name of a store in `config/cache.php`. With `null`, the package uses the default store. Use a store that all workers of the app share, for example `redis`. The cache keys are `rustybar.<hash>.disabled` and `rustybar.<hash>.limits`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
 
+### HTTP in Docker
+
+The SDK sends the server key in each request, so it needs `https://` for a public host. An app in Docker often reaches rustybar by an internal name with no TLS. For example, the Compose service `rustybar`:
+
+```dotenv
+RUSTYBAR_URL=http://rustybar:8000
+```
+
+The SDK accepts `http://` for these internal hosts:
+
+- `localhost`, and a name that ends in `.localhost`, `.test`, `.internal` or `.local`, for example `host.docker.internal`.
+- A name with no dot, for example a Docker Compose service name.
+- A loopback or private IPv4 address: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+- The IPv6 loopback `::1`, or a unique local IPv6 address (`fc00::/7`).
+
+Link-local addresses (`169.254.0.0/16`, `fe80::/10`) need `https://`, because cloud metadata services use them. The SDK reads the host from the URL text only. It does no DNS lookup. The section "HTTPS and internal hosts" of the [rustybar-php README](https://github.com/amedina068/rustybar-php#https-and-internal-hosts) gives all the rules.
+
 ## Tests of your app
 
 Bind a `MemoryTransport` in a test, and read the events:
@@ -186,7 +203,7 @@ The rustybar server keeps each rollbar-laravel issue when the app moves. The mig
 |---|---|
 | `RUSTYBAR_URL or RUSTYBAR_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
 | `RUSTYBAR_ENABLED is false` | Set `RUSTYBAR_ENABLED=true`, then run `php artisan config:clear`. |
-| `The URL must start with https://` | Use `https://` in `RUSTYBAR_URL`. |
+| `The URL must start with https://` | Use `https://` in `RUSTYBAR_URL`, or an internal host (see [HTTP in Docker](#http-in-docker)). |
 | `The URL has user info` | Remove the user name and the password from `RUSTYBAR_URL`. |
 | `missing_key`, `malformed_key` | Use the server key. It starts with `rbs_`. |
 | `invalid_key` | Copy the current server key from the Keys page. |
