@@ -20,7 +20,7 @@
         "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "monolog/monolog": "^3.0",
-        "rustybar/rustybar-php": "^0.1.1"
+        "rustybar/rustybar-php": "^0.1.2"
     },
     "require-dev": {
         "larastan/larastan": "^3.4",

@@ -4,6 +4,10 @@ All notable changes to `rustybar/rustybar-laravel` are in this file. The format 
 
 ## [Unreleased]
 
+### Changed
+
+- The package requires `rustybar/rustybar-php` `^0.1.2`. That version accepts `http://` for internal hosts, for example a Docker Compose service name, `*.internal` and private IP addresses. The README section "HTTP in Docker" lists the hosts.
+
 ### Security
 
 - The message of a `QueryException` is sent without the SQL and the bindings (audit P1).
