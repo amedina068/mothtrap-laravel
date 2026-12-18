@@ -19,7 +19,7 @@ rustybar is now Mothtrap. This release renames the package. The options and the 
 - The environment variables are `MOTHTRAP_*`, for example `MOTHTRAP_URL` and `MOTHTRAP_KEY`.
 - The SDK name in each batch is `mothtrap.php.laravel`. The package in `sdk.packages` is `composer:mothtrap/mothtrap-laravel`.
 - The key names in the cache start with `mothtrap.`.
-- Tests: the contract suite uses the `mothtrap-protocol` tag `protocol-v1.1.0` (`.protocol-ref`), with the new scenario `protocol_header`. Before, it used `protocol-v1.0.3`. The test keys have the new prefixes `mts_` and `mtp_`.
+- Tests: the contract suite uses the `mothtrap-protocol` tag `protocol-v1.1.1` (`.protocol-ref`), with the new scenario `protocol_header`. Before, it used `protocol-v1.0.3`. The test keys have the new prefixes `mts_` and `mtp_`.
 
 ### Deprecated
 
