@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a839dc62b99280cb29ce79e63c2b57c1",
+    "content-hash": "17c9e981922ad9689b38952b3905d11e",
     "packages": [
         {
             "name": "brick/math",
@@ -1809,16 +1809,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.14",
+            "version": "2.10.15",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "c71371e7c54f5b3c2b935d729ed0f61f3a74ea39"
+                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/c71371e7c54f5b3c2b935d729ed0f61f3a74ea39",
-                "reference": "c71371e7c54f5b3c2b935d729ed0f61f3a74ea39",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6834fd5fd833f721fdfe2786b91a06516a47acd9",
+                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9",
                 "shasum": ""
             },
             "require": {
@@ -1908,7 +1908,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-17T13:36:52+00:00"
+            "time": "2026-12-18T04:09:16+00:00"
         },
         {
             "name": "league/config",
@@ -2556,13 +2556,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "f74e75efd99782990c98906f278d2ec713b16a68"
+                "reference": "40fac7e88747ff5143d3bdf88c5f1510f6b70a33"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
-                "mothtrap/mothtrap-php": "^0.2.0",
+                "mothtrap/mothtrap-php": "0.2.x-dev",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -2647,16 +2647,16 @@
         },
         {
             "name": "mothtrap/mothtrap-php",
-            "version": "v0.2.0",
+            "version": "dev-main",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/mothtrap-php",
-                "reference": "05f06b3fc09609a1dd68d685f5e9f457d7d76859"
+                "reference": "3ac0233ce0d7bccc7e4cada881b8d9273cb0762c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/05f06b3fc09609a1dd68d685f5e9f457d7d76859",
-                "reference": "05f06b3fc09609a1dd68d685f5e9f457d7d76859",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/3ac0233ce0d7bccc7e4cada881b8d9273cb0762c",
+                "reference": "3ac0233ce0d7bccc7e4cada881b8d9273cb0762c",
                 "shasum": ""
             },
             "require": {
@@ -2675,6 +2675,7 @@
                 "ext-mbstring": "The serializer cuts long strings at a character boundary.",
                 "ext-zlib": "The transport compresses a body larger than 1 KiB with gzip."
             },
+            "default-branch": true,
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -2729,7 +2730,7 @@
                 "issues": "https://github.com/amedina068/mothtrap-php/issues",
                 "source": "https://github.com/amedina068/mothtrap-php"
             },
-            "time": "2026-12-18T01:53:43+00:00"
+            "time": "2026-12-18T21:46:08+00:00"
         },
         {
             "name": "nesbot/carbon",
@@ -3233,34 +3234,34 @@
         },
         {
             "name": "orchestra/canvas",
-            "version": "v9.2.2",
+            "version": "v9.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/canvas.git",
-                "reference": "002d948834c0899e511f5ac0381669363d7881e5"
+                "reference": "912fa247635debfc30d59881d52e953a10d3794b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/canvas/zipball/002d948834c0899e511f5ac0381669363d7881e5",
-                "reference": "002d948834c0899e511f5ac0381669363d7881e5",
+                "url": "https://api.github.com/repos/orchestral/canvas/zipball/912fa247635debfc30d59881d52e953a10d3794b",
+                "reference": "912fa247635debfc30d59881d52e953a10d3794b",
                 "shasum": ""
             },
             "require": {
                 "composer-runtime-api": "^2.2",
                 "composer/semver": "^3.0",
-                "illuminate/console": "^11.43.0",
-                "illuminate/database": "^11.43.0",
-                "illuminate/filesystem": "^11.43.0",
-                "illuminate/support": "^11.43.0",
+                "illuminate/console": "^11.45.0",
+                "illuminate/database": "^11.45.0",
+                "illuminate/filesystem": "^11.45.0",
+                "illuminate/support": "^11.45.0",
                 "orchestra/canvas-core": "^9.1.1",
-                "orchestra/sidekick": "^1.0.2",
-                "orchestra/testbench-core": "^9.11.0",
+                "orchestra/sidekick": "^1.2.0",
+                "orchestra/testbench-core": "^9.12.0",
                 "php": "^8.2",
                 "symfony/polyfill-php83": "^1.31",
                 "symfony/yaml": "^7.0.3"
             },
             "require-dev": {
-                "laravel/framework": "^11.43.0",
+                "laravel/framework": "^11.45.0",
                 "laravel/pint": "^1.21",
                 "mockery/mockery": "^1.6.10",
                 "phpstan/phpstan": "^2.1",
@@ -3300,9 +3301,9 @@
             "description": "Code Generators for Laravel Applications and Packages",
             "support": {
                 "issues": "https://github.com/orchestral/canvas/issues",
-                "source": "https://github.com/orchestral/canvas/tree/v9.2.2"
+                "source": "https://github.com/orchestral/canvas/tree/v9.3.0"
             },
-            "time": "2025-02-19T04:27:08+00:00"
+            "time": "2026-12-18T06:42:48+00:00"
         },
         {
             "name": "orchestra/canvas-core",
@@ -8819,7 +8820,8 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "mothtrap/mothtrap-laravel": 20
+        "mothtrap/mothtrap-laravel": 20,
+        "mothtrap/mothtrap-php": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
