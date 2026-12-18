@@ -29,6 +29,7 @@ Composer reads `repositories` only from the root package. An app that installs t
 - `1.0.0` comes after two owner apps ran the SDKs in production for two weeks (`PLAN.md`, section 4).
 - When this package needs a new feature of `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in `composer.json`.
 - Before `mothtrap-php` 0.3.0, widen the constraint `^0.2.0` (audit P16).
+- Today `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `0.2.x-dev`, because `mothtrap:deploy` needs a feature that is not in a tag yet. Release `mothtrap-php` first. Then replace `0.2.x-dev` with the constraint of the new tag in all four files. Composer does not install a package that needs a dev version from Packagist.
 
 ## Make a release
 

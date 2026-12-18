@@ -8,6 +8,7 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 | SDK | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|
+| Unreleased (`main`) | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 | 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 
@@ -58,6 +59,82 @@ To change more settings, publish the config file:
 
 ```sh
 php artisan vendor:publish --tag=mothtrap-config
+```
+
+## Send a deploy
+
+A deploy tells Mothtrap that a release went to an environment, and which commit it holds. Then Mothtrap knows the commit of each event of that release. A deploy needs Mothtrap server v0.6.0 or later (protocol 1.2).
+
+Add the command to the deploy script, after the migrations and after `config:cache`:
+
+```sh
+php artisan mothtrap:deploy
+```
+
+The command sends one `deploy` item and prints one line:
+
+```text
+Mothtrap accepted the deploy of shop@2.4.0 to production, commit a1b2c3d of acme/shop.
+```
+
+| Option | Default |
+|---|---|
+| `--release` | The configured release: `MOTHTRAP_RELEASE`, else the short SHA of `.git/HEAD`. |
+| `--environment` | The configured environment: `MOTHTRAP_ENVIRONMENT`, else `APP_ENV`. |
+| `--commit` | `MOTHTRAP_COMMIT`, else the full SHA of `.git/HEAD`. A branch ref comes from its file, else from `.git/packed-refs`. |
+| `--repository` | `MOTHTRAP_REPOSITORY`, else the `origin` URL of `.git/config` as `owner/name`. Both `git@github.com:acme/shop.git` and `https://github.com/acme/shop.git` give `acme/shop`. |
+| `--name` | None. A label for people, for example `forge #123`. |
+| `--url` | None. The page of the deploy in the deploy tool. |
+
+The command reads the git files and runs no shell command. If the app has no `.git` folder and no `MOTHTRAP_COMMIT`, the deploy has no commit. The command then still sends the deploy and succeeds.
+
+The command exits with code 0 when the server accepts the deploy. It exits with code 1 in these cases:
+
+- `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty, or `MOTHTRAP_ENABLED` is `false`.
+- The key is a browser key (`mtp_` or `rbp_`). Only a server key can send a deploy. The command sends no request.
+- A value is not valid, for example `--commit=HEAD` or `--repository=https://github.com/acme/shop`. The command sends no request.
+- The server refused the deploy. A server older than v0.6.0 answers `unsupported_item_type`, and the command says that deploys need v0.6.0 or later.
+
+If a failed deploy must not stop the deploy script, add `|| true` after the command.
+
+### Laravel Forge
+
+Add the command at the end of the deploy script of the site:
+
+```sh
+$FORGE_PHP artisan migrate --force
+$FORGE_PHP artisan config:cache
+$FORGE_PHP artisan mothtrap:deploy --commit="$FORGE_DEPLOY_COMMIT" --name="forge"
+```
+
+### Envoyer
+
+An Envoyer release has no `.git` folder. Thus give the commit from the hook variables, and set `MOTHTRAP_REPOSITORY=acme/shop` in the environment of the project.
+
+Add a deployment hook after the step "Activate New Release":
+
+```sh
+cd {{ release }}
+php artisan mothtrap:deploy --commit={{ sha }} --name="envoyer {{ time }}"
+```
+
+### GitHub Actions
+
+Add a step after the deploy step. Use the same release as the app:
+
+```yaml
+- name: Send the deploy to Mothtrap
+  env:
+    MOTHTRAP_URL: ${{ secrets.MOTHTRAP_URL }}
+    MOTHTRAP_KEY: ${{ secrets.MOTHTRAP_KEY }}
+    MOTHTRAP_RELEASE: shop@${{ github.sha }}
+    MOTHTRAP_COMMIT: ${{ github.sha }}
+    MOTHTRAP_REPOSITORY: ${{ github.repository }}
+  run: >-
+    php artisan mothtrap:deploy
+    --environment=production
+    --name="github #${{ github.run_number }}"
+    --url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 ```
 
 ## What the package sends
@@ -238,12 +315,16 @@ The Mothtrap server keeps each rollbar-laravel issue when the app moves. The mig
 | `unknown_version`, or a plain `404` | The server is older than v0.4.0, or `MOTHTRAP_URL` is wrong. |
 | `The request did not reach the server` | Make sure that this server can reach `MOTHTRAP_URL`. |
 | `rate_limited` | Raise the limit of the key, or lower `MOTHTRAP_SAMPLE_RATE`. |
+| `MOTHTRAP_KEY is empty` (from `mothtrap:deploy`) | Set `MOTHTRAP_KEY` to the server key, then run `php artisan config:clear`. |
+| `The deploy has no release` | Set `MOTHTRAP_RELEASE`, or give `--release`. |
+| `The key is a browser key` | Use the server key (`mts_`) for `mothtrap:deploy`. |
+| `The deploy is not valid` | Correct the value. A commit SHA has 7 to 40 hex characters. A repository is `owner/name`, not a URL. |
+| `Deploys need Mothtrap server v0.6.0 or later` | Upgrade the Mothtrap server, or remove the command from the deploy script. |
 
 ## Later versions
 
 These features need a newer Mothtrap server, and come in a later SDK version:
 
-- `php artisan mothtrap:deploy` sends a `deploy` item (Mothtrap v0.6).
 - `->mothtrapMonitor()` on a scheduled task sends check-ins.
 
 ## Development
@@ -258,6 +339,10 @@ scripts/fetch-protocol.sh
 ```
 
 Composer gets `mothtrap/mothtrap-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `mothtrap/mothtrap-php`, remove that entry.
+
+`mothtrap:deploy` needs `Mothtrap\Deploy`, which is not in a tagged version of `mothtrap/mothtrap-php` yet. Thus `composer.json` and the drivers in `contract/drivers/laravel-*` require `0.2.x-dev`, the `main` branch of `mothtrap-php`. The release changes this constraint to the new tag.
+
+The pinned protocol tag has no deploy item. Until `.protocol-ref` names a tag of protocol 1.2, the deploy tests validate the batches against `tests/Fixtures/deploy-1.2.schema.json`. The reference server test of an accepted deploy runs only with a checkout of protocol 1.2 in `MOTHTRAP_PROTOCOL_DIR`.
 
 `scripts/fetch-protocol.sh` clones the [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) tag of `.protocol-ref` into `.mothtrap-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
 

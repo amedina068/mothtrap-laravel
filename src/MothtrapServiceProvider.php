@@ -12,6 +12,7 @@ use Illuminate\Support\ServiceProvider;
 use Monolog\Level as MonologLevel;
 use Monolog\Logger;
 use Mothtrap\Client;
+use Mothtrap\Laravel\Console\DeployCommand;
 use Mothtrap\Laravel\Console\TestCommand;
 use Mothtrap\Laravel\Integrations\BreadcrumbIntegration;
 use Mothtrap\Laravel\Integrations\ConsoleIntegration;
@@ -40,7 +41,7 @@ final class MothtrapServiceProvider extends ServiceProvider
     {
         if ($this->app->runningInConsole()) {
             $this->publishes([__DIR__ . '/../config/mothtrap.php' => $this->app->configPath('mothtrap.php')], 'mothtrap-config');
-            $this->commands([TestCommand::class]);
+            $this->commands([TestCommand::class, DeployCommand::class]);
         }
 
         $this->registerLogDriver();

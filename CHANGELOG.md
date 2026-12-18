@@ -4,6 +4,16 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Added
+
+- `php artisan mothtrap:deploy` sends a `deploy` item of protocol 1.2 and prints a one-line result. The options are `--environment`, `--release`, `--commit`, `--repository`, `--name` and `--url`. The command reads the commit from `MOTHTRAP_COMMIT`, else from `.git/HEAD` (with `packed-refs`), and the repository from `MOTHTRAP_REPOSITORY`, else from the `origin` URL. It runs no shell command. The README section "Send a deploy" gives the steps for Forge, Envoyer and GitHub Actions.
+- The command exits with code 1 when the server refuses the deploy, when `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty, for a browser key, and for a value that is not valid. With no `.git` folder and no `MOTHTRAP_COMMIT`, it sends the deploy with no commit and exits with code 0.
+
+### Changed
+
+- The package requires `mothtrap/mothtrap-php` `0.2.x-dev` (the `main` branch), because `mothtrap:deploy` needs its new `Deploy` class. The release changes the constraint to the new tag of `mothtrap-php`. The drivers in `contract/drivers/laravel-*` have the same constraint.
+- The SDK speaks protocol 1.2 through `mothtrap-php`. It sends the header `Mothtrap-Protocol: 1.2`.
+
 ## [0.2.0] - 2026-12-17
 
 rustybar is now Mothtrap. This release renames the package. The options and the behavior stay the same. The README section "Upgrade from rustybar-laravel 0.1" gives the steps.
