@@ -1,7 +1,7 @@
 {
   "name": "laravel-13",
   "kind": "server",
-  "description": "A small Laravel 13 app (Testbench) with rustybar/rustybar-laravel: routes, queue jobs, commands and log calls.",
+  "description": "A small Laravel 13 app (Testbench) with mothtrap/mothtrap-laravel: routes, queue jobs, commands and log calls.",
   "setup": [["composer", "update", "--working-dir", "contract/drivers/laravel-13", "--no-interaction", "--prefer-dist", "--quiet"]],
   "command": ["php", "contract/drivers/laravel/run.php", "laravel-13"],
   "scenarios": [
@@ -9,6 +9,6 @@
     "release_environment", "user_default", "user_opt_in", "request_allow_list", "pii_server_scrub",
     "breadcrumbs_context", "dedupe", "gzip", "invalid_key", "payload_budget", "fatal_error",
     "queue_job", "console_command",
-    "log_no_double", "bridge_exception", "sdk_never_throws"
+    "log_no_double", "bridge_exception", "sdk_never_throws", "protocol_header"
   ]
 }

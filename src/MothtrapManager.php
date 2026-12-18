@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel;
+namespace Mothtrap\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Rustybar\Client;
+use Mothtrap\Client;
 
 /**
- * The object behind the Rustybar facade. It forwards each call to the client
+ * The object behind the Mothtrap facade. It forwards each call to the client
  * and keeps the user resolver.
  *
  * @mixin Client
  */
-final class RustybarManager
+final class MothtrapManager
 {
     /** @var (Closure(Authenticatable): (array<string, mixed>|null))|null */
     private ?Closure $userResolver = null;

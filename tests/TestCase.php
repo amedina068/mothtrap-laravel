@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Foundation\Application;
+use Mothtrap\Client;
+use Mothtrap\Laravel\MothtrapServiceProvider;
+use Mothtrap\Laravel\Tests\Support\Schema;
+use Mothtrap\Transport\MemoryTransport;
+use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\TestCase as Orchestra;
-use Rustybar\Client;
-use Rustybar\Laravel\RustybarServiceProvider;
-use Rustybar\Laravel\Tests\Support\Schema;
-use Rustybar\Transport\MemoryTransport;
-use Rustybar\Transport\TransportInterface;
 
 abstract class TestCase extends Orchestra
 {
@@ -22,7 +22,7 @@ abstract class TestCase extends Orchestra
      */
     protected function getPackageProviders($app): array
     {
-        return [RustybarServiceProvider::class];
+        return [MothtrapServiceProvider::class];
     }
 
     /**
@@ -31,7 +31,7 @@ abstract class TestCase extends Orchestra
      */
     protected function getPackageAliases($app): array
     {
-        return ['Rustybar' => \Rustybar\Laravel\Facades\Rustybar::class];
+        return ['Mothtrap' => \Mothtrap\Laravel\Facades\Mothtrap::class];
     }
 
     /**
@@ -42,13 +42,13 @@ abstract class TestCase extends Orchestra
         $this->transport = new MemoryTransport();
         $app->instance(TransportInterface::class, $this->transport);
         $config = $app['config'];
-        $config->set('rustybar.url', 'http://rustybar.test');
-        $config->set('rustybar.key', 'rbs_0123456789abcdef0123456789abcdef');
-        $config->set('rustybar.release', 'shop@1.0.0');
-        $config->set('rustybar.environment', 'testing');
+        $config->set('mothtrap.url', 'http://mothtrap.test');
+        $config->set('mothtrap.key', 'mts_0123456789abcdef0123456789abcdef');
+        $config->set('mothtrap.release', 'shop@1.0.0');
+        $config->set('mothtrap.environment', 'testing');
         $config->set('logging.default', 'stack');
-        $config->set('logging.channels.stack', ['driver' => 'stack', 'channels' => ['rustybar'], 'ignore_exceptions' => false]);
-        $config->set('logging.channels.rustybar', ['driver' => 'rustybar', 'level' => 'warning']);
+        $config->set('logging.channels.stack', ['driver' => 'stack', 'channels' => ['mothtrap'], 'ignore_exceptions' => false]);
+        $config->set('logging.channels.mothtrap', ['driver' => 'mothtrap', 'level' => 'warning']);
     }
 
     /**

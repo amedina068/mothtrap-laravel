@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests\Fixtures;
+namespace Mothtrap\Laravel\Tests\Fixtures;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Rustybar\Laravel\Facades\Rustybar;
+use Mothtrap\Laravel\Facades\Mothtrap;
 
 final class PassingJob implements ShouldQueue
 {
@@ -14,6 +14,6 @@ final class PassingJob implements ShouldQueue
 
     public function handle(): void
     {
-        Rustybar::captureMessage('A message from a passing job');
+        Mothtrap::captureMessage('A message from a passing job');
     }
 }

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Rustybar\Laravel\Tests\Fixtures\FirstJob;
-use Rustybar\Laravel\Tests\Fixtures\PassingJob;
-use Rustybar\Laravel\Tests\Fixtures\SecondJob;
+use Mothtrap\Laravel\Tests\Fixtures\FirstJob;
+use Mothtrap\Laravel\Tests\Fixtures\PassingJob;
+use Mothtrap\Laravel\Tests\Fixtures\SecondJob;
 
 final class QueueTest extends TestCase
 {

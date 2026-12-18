@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -17,7 +17,7 @@ final class LogChannelTest extends TestCase
         self::assertSame('error', $event['level']);
         self::assertSame('Order 42 failed', $event['message']['formatted']);
         self::assertSame('Order {order} failed', $event['message']['template']);
-        self::assertSame('rustybar', $event['logger']);
+        self::assertSame('mothtrap', $event['logger']);
         self::assertSame(['order' => 42, 'tenant' => 'acme'], $event['extra']);
     }
 
@@ -35,7 +35,7 @@ final class LogChannelTest extends TestCase
 
     public function test_the_levels_map_to_the_protocol(): void
     {
-        $this->app['config']->set('logging.channels.everything', ['driver' => 'rustybar', 'level' => 'debug', 'name' => 'everything']);
+        $this->app['config']->set('logging.channels.everything', ['driver' => 'mothtrap', 'level' => 'debug', 'name' => 'everything']);
         $log = Log::channel('everything');
         foreach (['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'] as $level) {
             $log->log($level, 'A ' . $level . ' record');
@@ -59,7 +59,7 @@ final class LogChannelTest extends TestCase
     public function test_an_exception_that_the_handler_reported_and_laravel_logged_makes_one_event(): void
     {
         // report() sends through the reportable hook, then Laravel logs the
-        // same exception to the stack, which has the rustybar channel.
+        // same exception to the stack, which has the mothtrap channel.
         report(new RuntimeException('log_no_double'));
         $event = $this->onlyEvent();
 

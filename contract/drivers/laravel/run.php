@@ -20,11 +20,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Mothtrap\Client;
+use Mothtrap\Laravel\ClientFactory;
+use Mothtrap\Laravel\Facades\Mothtrap;
+use Mothtrap\Options;
 use Orchestra\Testbench\Foundation\Application as Testbench;
-use Rustybar\Client;
-use Rustybar\Laravel\ClientFactory;
-use Rustybar\Laravel\Facades\Rustybar;
-use Rustybar\Options;
 
 $driver = $argv[1] ?? '';
 $scenario = $argv[2] ?? '';
@@ -38,7 +38,7 @@ final class FirstJob implements ShouldQueue
 
     public function handle(): void
     {
-        Rustybar::addBreadcrumb('first-job-crumb', 'app');
+        Mothtrap::addBreadcrumb('first-job-crumb', 'app');
 
         throw new RuntimeException('FirstJob failed');
     }
@@ -64,13 +64,13 @@ function env_set(string $name, string $value): void
 
 // The settings of the scenario. The config file of the package reads them.
 env_set('APP_ENV', 'production');
-env_set('RUSTYBAR_KEY', (string) getenv('RUSTYBAR_SERVER_KEY'));
-$errorLog = tempnam(sys_get_temp_dir(), 'rustybar-driver-');
+env_set('MOTHTRAP_KEY', (string) getenv('MOTHTRAP_SERVER_KEY'));
+$errorLog = tempnam(sys_get_temp_dir(), 'mothtrap-driver-');
 ini_set('error_log', (string) $errorLog);
 match ($scenario) {
-    'user_opt_in' => env_set('RUSTYBAR_SEND_USER_EMAIL', 'true'),
-    'pii_server_scrub' => env_set('RUSTYBAR_REQUEST_BODY', 'always'),
-    'invalid_key' => env_set('RUSTYBAR_KEY', (string) getenv('RUSTYBAR_DISABLED_SERVER_KEY')),
+    'user_opt_in' => env_set('MOTHTRAP_SEND_USER_EMAIL', 'true'),
+    'pii_server_scrub' => env_set('MOTHTRAP_REQUEST_BODY', 'always'),
+    'invalid_key' => env_set('MOTHTRAP_KEY', (string) getenv('MOTHTRAP_DISABLED_SERVER_KEY')),
     default => null,
 };
 
@@ -82,16 +82,16 @@ $app = Testbench::create(
             $config->set('cache.default', 'array');
             $config->set('database.default', 'testing');
             $config->set('logging.default', 'stack');
-            $config->set('logging.channels.stack', ['driver' => 'stack', 'channels' => ['rustybar'], 'ignore_exceptions' => false]);
-            $config->set('logging.channels.rustybar', ['driver' => 'rustybar', 'level' => $scenario === 'log_levels' ? 'debug' : 'warning']);
+            $config->set('logging.channels.stack', ['driver' => 'stack', 'channels' => ['mothtrap'], 'ignore_exceptions' => false]);
+            $config->set('logging.channels.mothtrap', ['driver' => 'mothtrap', 'level' => $scenario === 'log_levels' ? 'debug' : 'warning']);
             $config->set('queue.default', 'database');
             $config->set('queue.connections.database', ['driver' => 'database', 'connection' => 'testing', 'table' => 'jobs', 'queue' => 'default', 'retry_after' => 90]);
             $config->set('queue.failed.driver', 'null');
         });
     },
     options: ['extra' => [
-        'providers' => [\Rustybar\Laravel\RustybarServiceProvider::class],
-        'aliases' => ['Rustybar' => Rustybar::class],
+        'providers' => [\Mothtrap\Laravel\MothtrapServiceProvider::class],
+        'aliases' => ['Mothtrap' => Mothtrap::class],
     ]],
 );
 
@@ -135,7 +135,7 @@ $scenarios = [
         try {
             contract_fail('contract handled_exception');
         } catch (RuntimeException $error) {
-            Rustybar::captureException($error);
+            Mothtrap::captureException($error);
         }
         driver_flush();
     },
@@ -154,7 +154,11 @@ $scenarios = [
         driver_flush();
     },
     'release_environment' => static function (): void {
-        Rustybar::captureMessage('Release check');
+        Mothtrap::captureMessage('Release check');
+        driver_flush();
+    },
+    'protocol_header' => static function (): void {
+        Mothtrap::captureMessage('Protocol check');
         driver_flush();
     },
     'user_default' => static function (): void {
@@ -184,11 +188,11 @@ $scenarios = [
         ], (string) json_encode(['email' => 'ana@example.com', 'password' => $password])));
     },
     'breadcrumbs_context' => static function (): void {
-        Rustybar::addBreadcrumb('first step', 'app');
+        Mothtrap::addBreadcrumb('first step', 'app');
         usleep(2000);
-        Rustybar::addBreadcrumb('second step', 'app');
-        Rustybar::configureScope(static fn($scope) => $scope->setTag('contract', 'yes')->setContext('order', ['id' => 7]));
-        Rustybar::captureMessage('Breadcrumbs check');
+        Mothtrap::addBreadcrumb('second step', 'app');
+        Mothtrap::configureScope(static fn($scope) => $scope->setTag('contract', 'yes')->setContext('order', ['id' => 7]));
+        Mothtrap::captureMessage('Breadcrumbs check');
         driver_flush();
     },
     'dedupe' => static function (): void {
@@ -205,16 +209,16 @@ $scenarios = [
         driver_flush();
     },
     'gzip' => static function (): void {
-        Rustybar::configureScope(static fn($scope) => $scope->setExtra('text', str_repeat('x', 1000))->setExtra('more', str_repeat('y', 1000)));
-        Rustybar::captureMessage('Large');
+        Mothtrap::configureScope(static fn($scope) => $scope->setExtra('text', str_repeat('x', 1000))->setExtra('more', str_repeat('y', 1000)));
+        Mothtrap::captureMessage('Large');
         driver_flush();
     },
     'invalid_key' => static function () use (&$output, $errorLog): void {
         foreach ([1, 2, 3] as $n) {
-            Rustybar::captureMessage('Disabled ' . $n);
+            Mothtrap::captureMessage('Disabled ' . $n);
             driver_flush();
         }
-        $output['sdk_errors'] = substr_count((string) file_get_contents((string) $errorLog), '[rustybar]');
+        $output['sdk_errors'] = substr_count((string) file_get_contents((string) $errorLog), '[mothtrap]');
     },
     'payload_budget' => static function (): void {
         $deep = 'leaf';
@@ -225,8 +229,8 @@ $scenarios = [
         for ($i = 0; $i < 2000; $i++) {
             $wide['key' . $i] = str_repeat('v', 2000);
         }
-        Rustybar::configureScope(static fn($scope) => $scope->setExtra('deep', $deep)->setExtra('wide', $wide)->setExtra('long', str_repeat('x', 1_000_000)));
-        Rustybar::captureMessage('Budget');
+        Mothtrap::configureScope(static fn($scope) => $scope->setExtra('deep', $deep)->setExtra('wide', $wide)->setExtra('long', str_repeat('x', 1_000_000)));
+        Mothtrap::captureMessage('Budget');
         driver_flush();
     },
     'fatal_error' => static function () use ($driver): void {
@@ -275,11 +279,11 @@ $scenarios = [
     },
     'sdk_never_throws' => static function () use (&$output, $app): void {
         $cases = [];
-        foreach (['down' => getenv('RUSTYBAR_DOWN_URL'), 'slow' => getenv('RUSTYBAR_URL'), 'html' => getenv('RUSTYBAR_URL')] as $name => $url) {
+        foreach (['down' => getenv('MOTHTRAP_DOWN_URL'), 'slow' => getenv('MOTHTRAP_URL'), 'html' => getenv('MOTHTRAP_URL')] as $name => $url) {
             $start = microtime(true);
             $ok = true;
             try {
-                $config = (array) config('rustybar');
+                $config = (array) config('mothtrap');
                 $config['url'] = $url;
                 $config['mode'] = 'request';
                 $options = ClientFactory::options($app, $config);

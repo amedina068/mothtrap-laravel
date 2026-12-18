@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Integrations;
+namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
@@ -14,8 +14,8 @@ use Illuminate\Http\Client\Events\ConnectionFailed;
 use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Routing\Events\RouteMatched;
-use Rustybar\Client;
-use Rustybar\Level;
+use Mothtrap\Client;
+use Mothtrap\Level;
 use Throwable;
 
 /**
@@ -25,7 +25,7 @@ use Throwable;
 final class BreadcrumbIntegration
 {
     /**
-     * @param  array<mixed>  $config  The breadcrumbs key of config/rustybar.php.
+     * @param  array<mixed>  $config  The breadcrumbs key of config/mothtrap.php.
      */
     public function __construct(private readonly Client $client, private readonly array $config) {}
 

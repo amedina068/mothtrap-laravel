@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Mothtrap\Client;
+use Mothtrap\Laravel\ClientFactory;
+use Mothtrap\Laravel\Integrations\EventContext;
+use Mothtrap\Laravel\Tests\Fixtures\LoggingBeforeSend;
+use Mothtrap\Laravel\Tests\Fixtures\OrderWithAccessor;
+use Mothtrap\Options;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PDOException;
-use Rustybar\Client;
-use Rustybar\Laravel\ClientFactory;
-use Rustybar\Laravel\Integrations\EventContext;
-use Rustybar\Laravel\Tests\Fixtures\LoggingBeforeSend;
-use Rustybar\Laravel\Tests\Fixtures\OrderWithAccessor;
-use Rustybar\Options;
 
 /**
  * The Laravel repro cases of the security audit of 2026-12-16: P1, P8, P9,
@@ -30,17 +30,17 @@ final class SecurityAuditTest extends TestCase
 
     protected function loggingBeforeSend($app): void
     {
-        $this->override($app, ['rustybar.before_send' => LoggingBeforeSend::class]);
+        $this->override($app, ['mothtrap.before_send' => LoggingBeforeSend::class]);
     }
 
     protected function disabled($app): void
     {
-        $this->override($app, ['rustybar.enabled' => false]);
+        $this->override($app, ['mothtrap.enabled' => false]);
     }
 
     protected function urlWithUserInfo($app): void
     {
-        $this->override($app, ['rustybar.url' => 'https://deploy:url-password@rustybar.test']);
+        $this->override($app, ['mothtrap.url' => 'https://deploy:url-password@mothtrap.test']);
     }
 
     public function test_p1_a_query_exception_is_sent_without_the_sql_and_the_bindings(): void
@@ -93,7 +93,7 @@ final class SecurityAuditTest extends TestCase
     }
 
     #[DefineEnvironment('loggingBeforeSend')]
-    public function test_p10_before_send_that_logs_to_the_rustybar_channel_does_not_recurse(): void
+    public function test_p10_before_send_that_logs_to_the_mothtrap_channel_does_not_recurse(): void
     {
         LoggingBeforeSend::$calls = 0;
         Log::error('first');
@@ -107,7 +107,7 @@ final class SecurityAuditTest extends TestCase
 
     public function test_p11_two_apps_on_one_cache_do_not_share_the_turn_off_state(): void
     {
-        $config = (array) $this->app['config']->get('rustybar');
+        $config = (array) $this->app['config']->get('mothtrap');
         $first = ClientFactory::options($this->app, ['key' => 'rbs_' . str_repeat('a', 32)] + $config);
         $second = ClientFactory::options($this->app, ['key' => 'rbs_' . str_repeat('b', 32)] + $config);
         $firstClient = new Client(new Options($first));
@@ -117,15 +117,15 @@ final class SecurityAuditTest extends TestCase
 
         self::assertSame('invalid_key', $firstClient->state()->disabledReason());
         self::assertNull($secondClient->state()->disabledReason());
-        self::assertNull(Cache::get('rustybar.disabled'));
-        self::assertSame('invalid_key', Cache::get('rustybar.' . sha1('http://rustybar.test|rbs_' . str_repeat('a', 32)) . '.disabled'));
+        self::assertNull(Cache::get('mothtrap.disabled'));
+        self::assertSame('invalid_key', Cache::get('mothtrap.' . sha1('http://mothtrap.test|rbs_' . str_repeat('a', 32)) . '.disabled'));
     }
 
     #[DefineEnvironment('disabled')]
     public function test_p14_the_test_command_refuses_to_run_when_the_sdk_is_off(): void
     {
-        $this->artisan('rustybar:test')
-            ->expectsOutputToContain('RUSTYBAR_ENABLED is false')
+        $this->artisan('mothtrap:test')
+            ->expectsOutputToContain('MOTHTRAP_ENABLED is false')
             ->assertExitCode(1);
 
         self::assertSame([], $this->transport->batches);
@@ -134,8 +134,8 @@ final class SecurityAuditTest extends TestCase
     #[DefineEnvironment('urlWithUserInfo')]
     public function test_p14_the_test_command_prints_the_url_without_user_info(): void
     {
-        $this->artisan('rustybar:test')
-            ->expectsOutputToContain('Sending to https://rustybar.test/api/ingest/v1/batch')
+        $this->artisan('mothtrap:test')
+            ->expectsOutputToContain('Sending to https://mothtrap.test/api/ingest/v1/batch')
             ->doesntExpectOutputToContain('url-password')
             ->assertExitCode(0);
     }

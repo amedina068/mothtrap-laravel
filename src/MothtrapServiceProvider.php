@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel;
+namespace Mothtrap\Laravel;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -11,42 +11,43 @@ use Illuminate\Log\LogManager;
 use Illuminate\Support\ServiceProvider;
 use Monolog\Level as MonologLevel;
 use Monolog\Logger;
-use Rustybar\Client;
-use Rustybar\Laravel\Console\TestCommand;
-use Rustybar\Laravel\Integrations\BreadcrumbIntegration;
-use Rustybar\Laravel\Integrations\ConsoleIntegration;
-use Rustybar\Laravel\Integrations\EventContext;
-use Rustybar\Laravel\Integrations\QueueIntegration;
-use Rustybar\Laravel\Logging\RustybarLogHandler;
-use Rustybar\Level;
-use Rustybar\Rustybar as GlobalRustybar;
+use Mothtrap\Client;
+use Mothtrap\Laravel\Console\TestCommand;
+use Mothtrap\Laravel\Integrations\BreadcrumbIntegration;
+use Mothtrap\Laravel\Integrations\ConsoleIntegration;
+use Mothtrap\Laravel\Integrations\EventContext;
+use Mothtrap\Laravel\Integrations\QueueIntegration;
+use Mothtrap\Laravel\Logging\MothtrapLogHandler;
+use Mothtrap\Level;
+use Mothtrap\Mothtrap as GlobalMothtrap;
 use Symfony\Component\ErrorHandler\Error\FatalError;
 use Throwable;
 
-final class RustybarServiceProvider extends ServiceProvider
+final class MothtrapServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/rustybar.php', 'rustybar');
+        OldNames::apply($this->app->make('config'));
+        $this->mergeConfigFrom(__DIR__ . '/../config/mothtrap.php', 'mothtrap');
 
-        $this->app->singleton(RustybarManager::class, static function (Container $app): RustybarManager {
-            return new RustybarManager(ClientFactory::make($app));
+        $this->app->singleton(MothtrapManager::class, static function (Container $app): MothtrapManager {
+            return new MothtrapManager(ClientFactory::make($app));
         });
-        $this->app->singleton(Client::class, static fn(Container $app): Client => $app->make(RustybarManager::class)->client());
+        $this->app->singleton(Client::class, static fn(Container $app): Client => $app->make(MothtrapManager::class)->client());
     }
 
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->publishes([__DIR__ . '/../config/rustybar.php' => $this->app->configPath('rustybar.php')], 'rustybar-config');
+            $this->publishes([__DIR__ . '/../config/mothtrap.php' => $this->app->configPath('mothtrap.php')], 'mothtrap-config');
             $this->commands([TestCommand::class]);
         }
 
         $this->registerLogDriver();
 
-        $manager = $this->app->make(RustybarManager::class);
+        $manager = $this->app->make(MothtrapManager::class);
         $client = $manager->client();
-        GlobalRustybar::setClient($client);
+        GlobalMothtrap::setClient($client);
         if (! $client->isEnabled()) {
             return;
         }
@@ -98,11 +99,11 @@ final class RustybarServiceProvider extends ServiceProvider
             if (! $log instanceof LogManager) {
                 return;
             }
-            $log->extend('rustybar', function (Container $app, array $config): Logger {
-                $level = RustybarServiceProvider::monologLevel($config['level'] ?? null);
+            $log->extend('mothtrap', function (Container $app, array $config): Logger {
+                $level = MothtrapServiceProvider::monologLevel($config['level'] ?? null);
                 $bubble = (bool) ($config['bubble'] ?? true);
-                $name = is_string($config['name'] ?? null) ? $config['name'] : 'rustybar';
-                $handler = new RustybarLogHandler($app->make(Client::class), $level, $bubble, $name);
+                $name = is_string($config['name'] ?? null) ? $config['name'] : 'mothtrap';
+                $handler = new MothtrapLogHandler($app->make(Client::class), $level, $bubble, $name);
 
                 return new Logger($name, [$handler]);
             });
@@ -132,7 +133,7 @@ final class RustybarServiceProvider extends ServiceProvider
      */
     private function config(): array
     {
-        $config = $this->app->make('config')->get('rustybar');
+        $config = $this->app->make('config')->get('mothtrap');
 
         /** @var array<string, mixed> */
         return is_array($config) ? $config : [];

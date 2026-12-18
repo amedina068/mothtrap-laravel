@@ -1,5 +1,5 @@
 {
-    "name": "rustybar/contract-driver-laravel-11",
+    "name": "mothtrap/contract-driver-laravel-11",
     "description": "The Laravel 11 app of the contract suite.",
     "type": "project",
     "license": "MIT",
@@ -7,18 +7,18 @@
         "php": "^8.2",
         "laravel/framework": "11.*",
         "orchestra/testbench": "9.*",
-        "rustybar/rustybar-laravel": "0.1.x-dev",
-        "rustybar/rustybar-php": "^0.1"
+        "mothtrap/mothtrap-laravel": "0.2.x-dev",
+        "mothtrap/mothtrap-php": "^0.2"
     },
     "repositories": [
         {
             "type": "path",
             "url": "../../..",
-            "options": {"symlink": true, "versions": {"rustybar/rustybar-laravel": "0.1.x-dev"}}
+            "options": {"symlink": true, "versions": {"mothtrap/mothtrap-laravel": "0.2.x-dev"}}
         },
         {
             "type": "vcs",
-            "url": "https://github.com/amedina068/rustybar-php",
+            "url": "https://github.com/amedina068/mothtrap-php",
             "no-api": true
         }
     ],

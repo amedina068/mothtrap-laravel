@@ -1,8 +1,8 @@
 {
-    "name": "rustybar/rustybar-laravel",
-    "description": "The Laravel SDK of rustybar, a self-hosted error tracker. It reports exceptions, logs, failed jobs and failed commands with the rustybar ingest protocol v1.",
+    "name": "mothtrap/mothtrap-laravel",
+    "description": "The Laravel SDK of Mothtrap, a self-hosted error tracker. It reports exceptions, logs, failed jobs and failed commands with the Mothtrap ingest protocol v1.",
     "type": "library",
-    "keywords": ["rustybar", "laravel", "errors", "error-tracking", "exceptions", "logging", "monitoring", "sdk"],
+    "keywords": ["mothtrap", "laravel", "errors", "error-tracking", "exceptions", "logging", "monitoring", "sdk"],
     "license": "MIT",
     "authors": [
         {
@@ -10,17 +10,17 @@
             "homepage": "https://amedina.me"
         }
     ],
-    "homepage": "https://github.com/amedina068/rustybar-laravel",
+    "homepage": "https://github.com/amedina068/mothtrap-laravel",
     "support": {
-        "issues": "https://github.com/amedina068/rustybar-laravel/issues",
-        "source": "https://github.com/amedina068/rustybar-laravel"
+        "issues": "https://github.com/amedina068/mothtrap-laravel/issues",
+        "source": "https://github.com/amedina068/mothtrap-laravel"
     },
     "require": {
         "php": "^8.2",
         "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "monolog/monolog": "^3.0",
-        "rustybar/rustybar-php": "^0.1.2"
+        "mothtrap/mothtrap-php": "^0.2.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.4",
@@ -34,18 +34,21 @@
     "repositories": [
         {
             "type": "vcs",
-            "url": "https://github.com/amedina068/rustybar-php",
+            "url": "https://github.com/amedina068/mothtrap-php",
             "no-api": true
         }
     ],
     "autoload": {
         "psr-4": {
-            "Rustybar\\Laravel\\": "src/"
-        }
+            "Mothtrap\\Laravel\\": "src/"
+        },
+        "classmap": [
+            "compat/"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
-            "Rustybar\\Laravel\\Tests\\": "tests/"
+            "Mothtrap\\Laravel\\Tests\\": "tests/"
         }
     },
     "scripts": {
@@ -56,14 +59,14 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.1.x-dev"
+            "dev-main": "0.2.x-dev"
         },
         "laravel": {
             "providers": [
-                "Rustybar\\Laravel\\RustybarServiceProvider"
+                "Mothtrap\\Laravel\\MothtrapServiceProvider"
             ],
             "aliases": {
-                "Rustybar": "Rustybar\\Laravel\\Facades\\Rustybar"
+                "Mothtrap": "Mothtrap\\Laravel\\Facades\\Mothtrap"
             }
         }
     },

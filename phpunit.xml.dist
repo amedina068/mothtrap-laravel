@@ -20,7 +20,7 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
-        <env name="RUSTYBAR_URL" value=""/>
-        <env name="RUSTYBAR_KEY" value=""/>
+        <env name="MOTHTRAP_URL" value=""/>
+        <env name="MOTHTRAP_KEY" value=""/>
     </php>
 </phpunit>

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,18 +20,18 @@ final class BreadcrumbsTest extends TestCase
 
     protected function queriesOn($app): void
     {
-        $app['config']->set('rustybar.breadcrumbs.queries', true);
+        $app['config']->set('mothtrap.breadcrumbs.queries', true);
     }
 
     protected function queriesWithBindings($app): void
     {
-        $app['config']->set('rustybar.breadcrumbs.queries', true);
-        $app['config']->set('rustybar.breadcrumbs.query_bindings', true);
+        $app['config']->set('mothtrap.breadcrumbs.queries', true);
+        $app['config']->set('mothtrap.breadcrumbs.query_bindings', true);
     }
 
     protected function cacheOff($app): void
     {
-        $app['config']->set('rustybar.breadcrumbs.cache', false);
+        $app['config']->set('mothtrap.breadcrumbs.cache', false);
     }
 
     /**

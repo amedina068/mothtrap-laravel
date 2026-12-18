@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests\Fixtures;
+namespace Mothtrap\Laravel\Tests\Fixtures;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Mothtrap\Laravel\Facades\Mothtrap;
 use RuntimeException;
-use Rustybar\Laravel\Facades\Rustybar;
 
 final class FirstJob implements ShouldQueue
 {
@@ -17,8 +17,8 @@ final class FirstJob implements ShouldQueue
 
     public function handle(): void
     {
-        Rustybar::addBreadcrumb('first-job-crumb', 'app');
-        Rustybar::configureScope(static fn($scope) => $scope->setTag('first_job_tag', 'yes'));
+        Mothtrap::addBreadcrumb('first-job-crumb', 'app');
+        Mothtrap::configureScope(static fn($scope) => $scope->setTag('first_job_tag', 'yes'));
 
         throw new RuntimeException('FirstJob failed');
     }

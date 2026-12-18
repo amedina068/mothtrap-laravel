@@ -1,12 +1,30 @@
 # Changelog
 
-All notable changes to `rustybar/rustybar-laravel` are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package uses [Semantic Versioning](https://semver.org/).
+All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-laravel`) are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+rustybar is now Mothtrap. This release renames the package. The options and the behavior stay the same. The README section "Upgrade from rustybar-laravel 0.1" gives the steps.
+
 ### Changed
 
-- Tests: the contract suite uses the `rustybar-protocol` tag `protocol-v1.0.6` (`.protocol-ref`). Before, it used `protocol-v1.0.3`. The SDK code does not change.
+- The package is `mothtrap/mothtrap-laravel`. Before, it was `rustybar/rustybar-laravel`. The repo is `amedina068/mothtrap-laravel`.
+- The package requires `mothtrap/mothtrap-php` `^0.2.0`. The `vcs` entry in `composer.json` points to `https://github.com/amedina068/mothtrap-php`. That version speaks protocol 1.1: it sends `Mothtrap-Protocol: 1.1`, and it reads `Mothtrap-Rate-Limits`, else `Rustybar-Rate-Limits`.
+- The namespace is `Mothtrap\Laravel\`. Before, it was `Rustybar\Laravel\`.
+- The service provider is `Mothtrap\Laravel\MothtrapServiceProvider`. The facade is `Mothtrap`. The manager is `MothtrapManager`, and the log handler is `MothtrapLogHandler`.
+- The config file is `config/mothtrap.php`, and the config key is `mothtrap`. The publish tag is `mothtrap-config`.
+- The log channel driver is `mothtrap`. The test command is `php artisan mothtrap:test`.
+- The environment variables are `MOTHTRAP_*`, for example `MOTHTRAP_URL` and `MOTHTRAP_KEY`.
+- The SDK name in each batch is `mothtrap.php.laravel`. The package in `sdk.packages` is `composer:mothtrap/mothtrap-laravel`.
+- The key names in the cache start with `mothtrap.`.
+- Tests: the contract suite uses the `mothtrap-protocol` tag `protocol-v1.1.0` (`.protocol-ref`), with the new scenario `protocol_header`. Before, it used `protocol-v1.0.3`. The test keys have the new prefixes `mts_` and `mtp_`.
+
+### Deprecated
+
+- The old environment variables `RUSTYBAR_*`. `config/mothtrap.php` reads an old name when the new name is not set. The package logs one warning with the old names when the app starts. Version 1.0.0 removes them.
+- The old config file `config/rustybar.php`. When the app has no `config/mothtrap.php`, the package reads the old file and logs one warning when the app starts. The class `Rustybar\Release` stays, so that the old file loads. Version 1.0.0 removes both.
 
 ## [0.1.0] - 2026-12-17
 

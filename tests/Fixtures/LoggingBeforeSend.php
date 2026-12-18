@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests\Fixtures;
+namespace Mothtrap\Laravel\Tests\Fixtures;
 
 use Illuminate\Support\Facades\Log;
 
 /**
- * A before_send hook that logs to the default stack, which has the rustybar
+ * A before_send hook that logs to the default stack, which has the mothtrap
  * channel. Audit P10: this must not recurse.
  */
 final class LoggingBeforeSend

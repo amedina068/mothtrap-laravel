@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Scheduling\CacheEventMutex;
@@ -24,7 +24,7 @@ final class ConsoleTest extends TestCase
                 throw new RuntimeException('The command failed');
             });
             Artisan::command('contract:pass', function (): int {
-                \Rustybar\Laravel\Facades\Rustybar::captureMessage('From a passing command');
+                \Mothtrap\Laravel\Facades\Mothtrap::captureMessage('From a passing command');
 
                 return 0;
             });

@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\ServiceProvider;
-use Rustybar\Client;
-use Rustybar\Laravel\Facades\Rustybar;
-use Rustybar\Laravel\RustybarManager;
-use Rustybar\Laravel\RustybarServiceProvider;
-use Rustybar\Rustybar as GlobalRustybar;
+use Mothtrap\Client;
+use Mothtrap\Laravel\Facades\Mothtrap;
+use Mothtrap\Laravel\MothtrapManager;
+use Mothtrap\Laravel\MothtrapServiceProvider;
+use Mothtrap\Mothtrap as GlobalMothtrap;
 
 final class ServiceProviderTest extends TestCase
 {
@@ -17,13 +17,13 @@ final class ServiceProviderTest extends TestCase
     {
         $composer = json_decode((string) file_get_contents(__DIR__ . '/../composer.json'), true);
 
-        self::assertSame([RustybarServiceProvider::class], $composer['extra']['laravel']['providers']);
-        self::assertSame(['Rustybar' => Rustybar::class], $composer['extra']['laravel']['aliases']);
+        self::assertSame([MothtrapServiceProvider::class], $composer['extra']['laravel']['providers']);
+        self::assertSame(['Mothtrap' => Mothtrap::class], $composer['extra']['laravel']['aliases']);
     }
 
     public function test_the_config_has_the_defaults(): void
     {
-        $config = $this->app['config']->get('rustybar');
+        $config = $this->app['config']->get('mothtrap');
 
         self::assertSame('never', $config['request_body']);
         self::assertFalse($config['send_user_email']);
@@ -35,8 +35,8 @@ final class ServiceProviderTest extends TestCase
     public function test_the_config_can_be_published(): void
     {
         self::assertArrayHasKey(
-            realpath(__DIR__ . '/../config/rustybar.php'),
-            array_flip(array_map('realpath', array_keys(ServiceProvider::pathsToPublish(RustybarServiceProvider::class, 'rustybar-config')))),
+            realpath(__DIR__ . '/../config/mothtrap.php'),
+            array_flip(array_map('realpath', array_keys(ServiceProvider::pathsToPublish(MothtrapServiceProvider::class, 'mothtrap-config')))),
         );
     }
 
@@ -45,8 +45,8 @@ final class ServiceProviderTest extends TestCase
         $client = $this->app->make(Client::class);
 
         self::assertSame($client, $this->app->make(Client::class));
-        self::assertSame($client, $this->app->make(RustybarManager::class)->client());
-        self::assertSame($client, GlobalRustybar::getClient());
+        self::assertSame($client, $this->app->make(MothtrapManager::class)->client());
+        self::assertSame($client, GlobalMothtrap::getClient());
         self::assertTrue($client->isEnabled());
         self::assertSame('shop@1.0.0', $client->options->release);
         self::assertSame('testing', $client->options->environment);
@@ -56,15 +56,15 @@ final class ServiceProviderTest extends TestCase
 
     public function test_the_facade_sends_an_event_with_the_laravel_sdk_name(): void
     {
-        $id = Rustybar::captureMessage('From the facade');
+        $id = Mothtrap::captureMessage('From the facade');
         $this->client()->flush();
         $batch = $this->transport->batches[0];
 
         self::assertSame($id, $batch['items'][0]['id']);
-        self::assertSame('rustybar.php.laravel', $batch['sdk']['name']);
+        self::assertSame('mothtrap.php.laravel', $batch['sdk']['name']);
         self::assertContains('exception_handler', $batch['sdk']['integrations']);
         self::assertContains('queue', $batch['sdk']['integrations']);
-        self::assertContains(['name' => 'composer:rustybar/rustybar-laravel', 'version' => '0.1.0'], $batch['sdk']['packages']);
+        self::assertContains(['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => '0.2.0'], $batch['sdk']['packages']);
         self::assertSame('laravel', $batch['items'][0]['data']['contexts']['framework']['name']);
     }
 }
