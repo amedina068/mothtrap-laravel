@@ -5,4 +5,5 @@ parameters:
     level: max
     paths:
         - src
+        - compat
     tmpDir: build/phpstan

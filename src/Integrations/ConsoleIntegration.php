@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Integrations;
+namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Contracts\Events\Dispatcher;
-use Rustybar\Client;
-use Rustybar\Level;
+use Mothtrap\Client;
+use Mothtrap\Level;
 
 /**
  * Adds contexts.command and the command name as the transaction, and sends
@@ -57,7 +57,7 @@ final class ConsoleIntegration
         $events->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
             $task = $event->task;
             $name = $task->command ?? $task->description ?? 'scheduled task';
-            $this->client->withScope(function (\Rustybar\Scope $scope) use ($event, $task, $name): void {
+            $this->client->withScope(function (\Mothtrap\Scope $scope) use ($event, $task, $name): void {
                 $scope->setTransaction($name)
                     ->setContext('schedule', ['command' => $task->command, 'description' => $task->description, 'expression' => $task->expression]);
                 $this->client->captureException($event->exception, ['type' => 'laravel.schedule', 'handled' => false]);

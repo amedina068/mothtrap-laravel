@@ -2,34 +2,34 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel;
+namespace Mothtrap\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Container\Container;
-use Rustybar\Client;
-use Rustybar\Options;
-use Rustybar\SdkLogger;
-use Rustybar\Transport\TransportInterface;
+use Mothtrap\Client;
+use Mothtrap\Options;
+use Mothtrap\SdkLogger;
+use Mothtrap\Transport\TransportInterface;
 use Throwable;
 
 /**
- * Makes the client from config/rustybar.php.
+ * Makes the client from config/mothtrap.php.
  */
 final class ClientFactory
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
-    public const SDK_NAME = 'rustybar.php.laravel';
+    public const SDK_NAME = 'mothtrap.php.laravel';
 
     public static function make(Container $app): Client
     {
-        $config = $app->make('config')->get('rustybar');
+        $config = $app->make('config')->get('mothtrap');
         $config = is_array($config) ? $config : [];
 
         try {
             return new Client(new Options(self::options($app, $config)));
         } catch (Throwable $error) {
-            (new SdkLogger())->error('The configuration in config/rustybar.php is not valid, so the SDK is off: ' . $error->getMessage());
+            (new SdkLogger())->error('The configuration in config/mothtrap.php is not valid, so the SDK is off: ' . $error->getMessage());
 
             return new Client(new Options(['enabled' => false, 'release' => null]));
         }
@@ -73,7 +73,7 @@ final class ClientFactory
             'sdk' => [
                 'name' => self::SDK_NAME,
                 'version' => self::VERSION,
-                'packages' => [['name' => 'composer:rustybar/rustybar-laravel', 'version' => self::VERSION]],
+                'packages' => [['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => self::VERSION]],
             ],
         ];
         if ($app->bound(TransportInterface::class)) {
@@ -104,6 +104,6 @@ final class ClientFactory
             }
         }
 
-        throw new \InvalidArgumentException('rustybar.before_send must be an invokable class name or a [class, method] pair.');
+        throw new \InvalidArgumentException('mothtrap.before_send must be an invokable class name or a [class, method] pair.');
     }
 }

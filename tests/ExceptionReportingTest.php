@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Route;
@@ -58,12 +58,12 @@ final class ExceptionReportingTest extends TestCase
 
     protected function bodyAlways($app): void
     {
-        $app['config']->set('rustybar.request_body', 'always');
+        $app['config']->set('mothtrap.request_body', 'always');
     }
 
     protected function ignoreRuntime($app): void
     {
-        $app['config']->set('rustybar.ignore_exceptions', [RuntimeException::class]);
+        $app['config']->set('mothtrap.ignore_exceptions', [RuntimeException::class]);
     }
 
     #[DefineEnvironment('bodyAlways')]

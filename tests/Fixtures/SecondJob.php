@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests\Fixtures;
+namespace Mothtrap\Laravel\Tests\Fixtures;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;

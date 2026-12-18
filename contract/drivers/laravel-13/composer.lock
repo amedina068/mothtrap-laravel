@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e7c8b4a034da2437336acf5aa23b87b0",
+    "content-hash": "9d14e1018b73bf6258d0e57340d9982c",
     "packages": [
         {
             "name": "brick/math",
@@ -1830,16 +1830,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.13",
+            "version": "2.10.14",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "3c3d4c57b257654f0d582cc06585717b8bd1dd99"
+                "reference": "c71371e7c54f5b3c2b935d729ed0f61f3a74ea39"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/3c3d4c57b257654f0d582cc06585717b8bd1dd99",
-                "reference": "3c3d4c57b257654f0d582cc06585717b8bd1dd99",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/c71371e7c54f5b3c2b935d729ed0f61f3a74ea39",
+                "reference": "c71371e7c54f5b3c2b935d729ed0f61f3a74ea39",
                 "shasum": ""
             },
             "require": {
@@ -1929,7 +1929,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-16T03:04:03+00:00"
+            "time": "2026-12-17T13:36:52+00:00"
         },
         {
             "name": "league/config",
@@ -2572,17 +2572,198 @@
             "time": "2026-12-15T21:55:19+00:00"
         },
         {
-            "name": "nesbot/carbon",
-            "version": "3.15.2",
+            "name": "mothtrap/mothtrap-laravel",
+            "version": "0.2.x-dev",
+            "dist": {
+                "type": "path",
+                "url": "../../..",
+                "reference": "f74e75efd99782990c98906f278d2ec713b16a68"
+            },
+            "require": {
+                "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
+                "illuminate/support": "^11.0 || ^12.0 || ^13.0",
+                "monolog/monolog": "^3.0",
+                "mothtrap/mothtrap-php": "^0.2.0",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.4",
+                "laravel/pint": "^1.18",
+                "opis/json-schema": "^2.4",
+                "opis/string": "^2.1",
+                "orchestra/testbench": "^9.15 || ^10.12 || ^11.3",
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "0.2.x-dev"
+                },
+                "laravel": {
+                    "providers": [
+                        "Mothtrap\\Laravel\\MothtrapServiceProvider"
+                    ],
+                    "aliases": {
+                        "Mothtrap": "Mothtrap\\Laravel\\Facades\\Mothtrap"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Mothtrap\\Laravel\\": "src/"
+                },
+                "classmap": [
+                    "compat/"
+                ]
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Mothtrap\\Laravel\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ],
+                "lint": [
+                    "pint --test"
+                ],
+                "format": [
+                    "pint"
+                ],
+                "analyse": [
+                    "phpstan analyse --memory-limit=1G"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Alejandro Medina",
+                    "homepage": "https://amedina.me"
+                }
+            ],
+            "description": "The Laravel SDK of Mothtrap, a self-hosted error tracker. It reports exceptions, logs, failed jobs and failed commands with the Mothtrap ingest protocol v1.",
+            "homepage": "https://github.com/amedina068/mothtrap-laravel",
+            "keywords": [
+                "error-tracking",
+                "errors",
+                "exceptions",
+                "laravel",
+                "logging",
+                "monitoring",
+                "mothtrap",
+                "sdk"
+            ],
+            "support": {
+                "issues": "https://github.com/amedina068/mothtrap-laravel/issues",
+                "source": "https://github.com/amedina068/mothtrap-laravel"
+            },
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "mothtrap/mothtrap-php",
+            "version": "v0.2.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
+                "url": "https://github.com/amedina068/mothtrap-php",
+                "reference": "05f06b3fc09609a1dd68d685f5e9f457d7d76859"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/05f06b3fc09609a1dd68d685f5e9f457d7d76859",
+                "reference": "05f06b3fc09609a1dd68d685f5e9f457d7d76859",
+                "shasum": ""
+            },
+            "require": {
+                "ext-json": "*",
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.18",
+                "opis/json-schema": "^2.4",
+                "opis/string": "^2.1",
+                "phpstan/phpstan": "^2.1",
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+            },
+            "suggest": {
+                "ext-curl": "The transport uses curl when it is present, else PHP streams.",
+                "ext-mbstring": "The serializer cuts long strings at a character boundary.",
+                "ext-zlib": "The transport compresses a body larger than 1 KiB with gzip."
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "0.2.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Mothtrap\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Mothtrap\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ],
+                "lint": [
+                    "pint --test"
+                ],
+                "format": [
+                    "pint"
+                ],
+                "analyse": [
+                    "phpstan analyse --memory-limit=1G"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Alejandro Medina",
+                    "homepage": "https://amedina.me"
+                }
+            ],
+            "description": "The PHP SDK of Mothtrap, a self-hosted error tracker. It sends errors and log messages with the Mothtrap ingest protocol v1.",
+            "homepage": "https://github.com/amedina068/mothtrap-php",
+            "keywords": [
+                "error-tracking",
+                "errors",
+                "exceptions",
+                "logging",
+                "monitoring",
+                "mothtrap",
+                "sdk"
+            ],
+            "support": {
+                "issues": "https://github.com/amedina068/mothtrap-php/issues",
+                "source": "https://github.com/amedina068/mothtrap-php"
+            },
+            "time": "2026-12-18T01:53:43+00:00"
+        },
+        {
+            "name": "nesbot/carbon",
+            "version": "3.16.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/CarbonPHP/carbon.git",
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
                 "shasum": ""
             },
             "require": {
@@ -2669,13 +2850,9 @@
                 {
                     "url": "https://opencollective.com/Carbon#sponsor",
                     "type": "opencollective"
-                },
-                {
-                    "url": "https://tidelift.com/subscription/pkg/packagist-nesbot-carbon?utm_source=packagist-nesbot-carbon&utm_medium=referral&utm_campaign=readme",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2026-12-02T10:25:43+00:00"
+            "time": "2026-12-17T21:43:21+00:00"
         },
         {
             "name": "nette/schema",
@@ -3214,16 +3391,16 @@
         },
         {
             "name": "orchestra/sidekick",
-            "version": "v1.2.23",
+            "version": "v1.2.24",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/sidekick.git",
-                "reference": "cbdfe583afc069be2ca6790489e9dda007d14d00"
+                "reference": "0966b41575bb37dcf56ef2e41a83d9c73d7461a7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/sidekick/zipball/cbdfe583afc069be2ca6790489e9dda007d14d00",
-                "reference": "cbdfe583afc069be2ca6790489e9dda007d14d00",
+                "url": "https://api.github.com/repos/orchestral/sidekick/zipball/0966b41575bb37dcf56ef2e41a83d9c73d7461a7",
+                "reference": "0966b41575bb37dcf56ef2e41a83d9c73d7461a7",
                 "shasum": ""
             },
             "require": {
@@ -3267,22 +3444,22 @@
             "description": "Packages Toolkit Utilities and Helpers for Laravel",
             "support": {
                 "issues": "https://github.com/orchestral/sidekick/issues",
-                "source": "https://github.com/orchestral/sidekick/tree/v1.2.23"
+                "source": "https://github.com/orchestral/sidekick/tree/v1.2.24"
             },
-            "time": "2026-09-29T13:27:26+00:00"
+            "time": "2026-12-17T07:13:39+00:00"
         },
         {
             "name": "orchestra/testbench",
-            "version": "v11.4.0",
+            "version": "v11.4.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/testbench.git",
-                "reference": "cd00911d26550e994c15e7d10bc7ceb62ff8038a"
+                "reference": "450706775f1b844bb1d6f53398513ceaf5d4dc4e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/testbench/zipball/cd00911d26550e994c15e7d10bc7ceb62ff8038a",
-                "reference": "cd00911d26550e994c15e7d10bc7ceb62ff8038a",
+                "url": "https://api.github.com/repos/orchestral/testbench/zipball/450706775f1b844bb1d6f53398513ceaf5d4dc4e",
+                "reference": "450706775f1b844bb1d6f53398513ceaf5d4dc4e",
                 "shasum": ""
             },
             "require": {
@@ -3290,7 +3467,7 @@
                 "fakerphp/faker": "^1.23",
                 "laravel/framework": "^13.35.0",
                 "mockery/mockery": "^1.6.10",
-                "orchestra/testbench-core": "^11.7.0",
+                "orchestra/testbench-core": "^11.7.1",
                 "orchestra/workbench": "^11.3.0",
                 "php": "^8.3",
                 "phpunit/phpunit": "^11.5.50|^12.5.8|^13.0.0",
@@ -3322,22 +3499,22 @@
             ],
             "support": {
                 "issues": "https://github.com/orchestral/testbench/issues",
-                "source": "https://github.com/orchestral/testbench/tree/v11.4.0"
+                "source": "https://github.com/orchestral/testbench/tree/v11.4.1"
             },
-            "time": "2026-12-11T09:32:57+00:00"
+            "time": "2026-12-17T18:04:01+00:00"
         },
         {
             "name": "orchestra/testbench-core",
-            "version": "v11.7.0",
+            "version": "v11.7.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/testbench-core.git",
-                "reference": "d5f9b7045f3be0bd1160771b44314e1099c263f8"
+                "reference": "069cb32432aab7e718cd99145c7e4bb1862322a1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/testbench-core/zipball/d5f9b7045f3be0bd1160771b44314e1099c263f8",
-                "reference": "d5f9b7045f3be0bd1160771b44314e1099c263f8",
+                "url": "https://api.github.com/repos/orchestral/testbench-core/zipball/069cb32432aab7e718cd99145c7e4bb1862322a1",
+                "reference": "069cb32432aab7e718cd99145c7e4bb1862322a1",
                 "shasum": ""
             },
             "require": {
@@ -3418,20 +3595,20 @@
                 "issues": "https://github.com/orchestral/testbench/issues",
                 "source": "https://github.com/orchestral/testbench-core"
             },
-            "time": "2026-12-11T08:26:27+00:00"
+            "time": "2026-12-17T16:55:43+00:00"
         },
         {
             "name": "orchestra/workbench",
-            "version": "v11.3.0",
+            "version": "v11.3.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/orchestral/workbench.git",
-                "reference": "660046639af4538d6c56373c9222ca4c93055c42"
+                "reference": "d31d452351c6acfb7fd73631955d83d16c7b1edf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/orchestral/workbench/zipball/660046639af4538d6c56373c9222ca4c93055c42",
-                "reference": "660046639af4538d6c56373c9222ca4c93055c42",
+                "url": "https://api.github.com/repos/orchestral/workbench/zipball/d31d452351c6acfb7fd73631955d83d16c7b1edf",
+                "reference": "d31d452351c6acfb7fd73631955d83d16c7b1edf",
                 "shasum": ""
             },
             "require": {
@@ -3483,9 +3660,9 @@
             ],
             "support": {
                 "issues": "https://github.com/orchestral/workbench/issues",
-                "source": "https://github.com/orchestral/workbench/tree/v11.3.0"
+                "source": "https://github.com/orchestral/workbench/tree/v11.3.1"
             },
-            "time": "2026-09-23T23:52:50+00:00"
+            "time": "2026-12-17T05:59:44+00:00"
         },
         {
             "name": "phar-io/manifest",
@@ -4765,184 +4942,6 @@
                 "source": "https://github.com/ramsey/uuid/tree/4.10.0"
             },
             "time": "2026-11-14T23:23:20+00:00"
-        },
-        {
-            "name": "rustybar/rustybar-laravel",
-            "version": "0.1.x-dev",
-            "dist": {
-                "type": "path",
-                "url": "../../..",
-                "reference": "6d07c7af2b1385efca98619d7d5daadf9bb32fb6"
-            },
-            "require": {
-                "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
-                "illuminate/support": "^11.0 || ^12.0 || ^13.0",
-                "monolog/monolog": "^3.0",
-                "php": "^8.2",
-                "rustybar/rustybar-php": "^0.1.1"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.4",
-                "laravel/pint": "^1.18",
-                "opis/json-schema": "^2.4",
-                "opis/string": "^2.1",
-                "orchestra/testbench": "^9.15 || ^10.12 || ^11.3",
-                "phpstan/phpstan": "^2.1",
-                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-main": "0.1.x-dev"
-                },
-                "laravel": {
-                    "providers": [
-                        "Rustybar\\Laravel\\RustybarServiceProvider"
-                    ],
-                    "aliases": {
-                        "Rustybar": "Rustybar\\Laravel\\Facades\\Rustybar"
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Rustybar\\Laravel\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Rustybar\\Laravel\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "lint": [
-                    "pint --test"
-                ],
-                "format": [
-                    "pint"
-                ],
-                "analyse": [
-                    "phpstan analyse --memory-limit=1G"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Alejandro Medina",
-                    "homepage": "https://amedina.me"
-                }
-            ],
-            "description": "The Laravel SDK of rustybar, a self-hosted error tracker. It reports exceptions, logs, failed jobs and failed commands with the rustybar ingest protocol v1.",
-            "homepage": "https://github.com/amedina068/rustybar-laravel",
-            "keywords": [
-                "error-tracking",
-                "errors",
-                "exceptions",
-                "laravel",
-                "logging",
-                "monitoring",
-                "rustybar",
-                "sdk"
-            ],
-            "support": {
-                "issues": "https://github.com/amedina068/rustybar-laravel/issues",
-                "source": "https://github.com/amedina068/rustybar-laravel"
-            },
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "rustybar/rustybar-php",
-            "version": "v0.1.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/amedina068/rustybar-php",
-                "reference": "b0246d527f910faa9a0edd65c81a6790efd9865e"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/rustybar-php/zipball/b0246d527f910faa9a0edd65c81a6790efd9865e",
-                "reference": "b0246d527f910faa9a0edd65c81a6790efd9865e",
-                "shasum": ""
-            },
-            "require": {
-                "ext-json": "*",
-                "php": "^8.2"
-            },
-            "require-dev": {
-                "laravel/pint": "^1.18",
-                "opis/json-schema": "^2.4",
-                "opis/string": "^2.1",
-                "phpstan/phpstan": "^2.1",
-                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
-            },
-            "suggest": {
-                "ext-curl": "The transport uses curl when it is present, else PHP streams.",
-                "ext-mbstring": "The serializer cuts long strings at a character boundary.",
-                "ext-zlib": "The transport compresses a body larger than 1 KiB with gzip."
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-main": "0.1.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Rustybar\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Rustybar\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "lint": [
-                    "pint --test"
-                ],
-                "format": [
-                    "pint"
-                ],
-                "analyse": [
-                    "phpstan analyse --memory-limit=1G"
-                ]
-            },
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Alejandro Medina",
-                    "homepage": "https://amedina.me"
-                }
-            ],
-            "description": "The PHP SDK of rustybar, a self-hosted error tracker. It sends errors and log messages with the rustybar ingest protocol v1.",
-            "homepage": "https://github.com/amedina068/rustybar-php",
-            "keywords": [
-                "error-tracking",
-                "errors",
-                "exceptions",
-                "logging",
-                "monitoring",
-                "rustybar",
-                "sdk"
-            ],
-            "support": {
-                "issues": "https://github.com/amedina068/rustybar-php/issues",
-                "source": "https://github.com/amedina068/rustybar-php"
-            },
-            "time": "2026-12-17T04:42:20+00:00"
         },
         {
             "name": "sebastian/cli-parser",
@@ -9032,7 +9031,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "rustybar/rustybar-laravel": 20
+        "mothtrap/mothtrap-laravel": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

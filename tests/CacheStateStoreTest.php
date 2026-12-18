@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\Facades\Cache;
-use Rustybar\Laravel\CacheStateStore;
-use Rustybar\Transport\SendState;
+use Mothtrap\Laravel\CacheStateStore;
+use Mothtrap\Transport\SendState;
 
 final class CacheStateStoreTest extends TestCase
 {
@@ -25,7 +25,7 @@ final class CacheStateStoreTest extends TestCase
 
         self::assertSame('invalid_key', $second->disabledReason());
         self::assertTrue($second->isBlocked('event'));
-        self::assertSame('invalid_key', Cache::get('rustybar.disabled'));
+        self::assertSame('invalid_key', Cache::get('mothtrap.disabled'));
     }
 
     public function test_a_broken_cache_store_keeps_the_state_in_the_process(): void

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Integrations;
+namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -13,7 +13,7 @@ use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
-use Rustybar\Client;
+use Mothtrap\Client;
 
 /**
  * Gives each queue job its own scope with contexts.job and the job class as
@@ -44,7 +44,7 @@ final class QueueIntegration
         });
         $events->listen(JobFailed::class, function (JobFailed $event): void {
             if ($this->breadcrumbs) {
-                $this->client->addBreadcrumb('Failed ' . $event->job->resolveName(), 'queue.job', 'default', \Rustybar\Level::Error);
+                $this->client->addBreadcrumb('Failed ' . $event->job->resolveName(), 'queue.job', 'default', \Mothtrap\Level::Error);
             }
         });
         $events->listen(Looping::class, function (): void {

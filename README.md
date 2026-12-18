@@ -1,13 +1,14 @@
-# rustybar-laravel
+# mothtrap-laravel
 
-The Laravel SDK of [rustybar](https://github.com/amedina068/rustybar), a self-hosted error tracker. It sends exceptions, log records, failed queue jobs and failed commands to the rustybar ingest protocol v1. It uses [`rustybar/rustybar-php`](https://github.com/amedina068/rustybar-php).
+Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the Laravel SDK of [Mothtrap](https://github.com/amedina068/mothtrap). It sends exceptions, log records, failed queue jobs and failed commands with the Mothtrap ingest protocol v1. It uses [`mothtrap/mothtrap-php`](https://github.com/amedina068/mothtrap-php).
 
-> Packagist does not have `rustybar/rustybar-laravel` and `rustybar/rustybar-php` yet. [`docs/RELEASING.md`](docs/RELEASING.md) lists the steps before the first release.
+> Packagist does not have `mothtrap/mothtrap-laravel` and `mothtrap/mothtrap-php` yet. [`docs/RELEASING.md`](docs/RELEASING.md) lists the steps before the first release.
 
 ## Support
 
-| SDK | Protocol | Oldest rustybar | PHP | Laravel |
+| SDK | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|
+| 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 | 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 
 SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
@@ -17,18 +18,18 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
 1. Install the package:
 
    ```sh
-   composer require rustybar/rustybar-laravel
+   composer require mothtrap/mothtrap-laravel
    ```
 
-   Laravel finds the service provider and the `Rustybar` facade. You do not edit `bootstrap/app.php` or `bootstrap/providers.php`.
+   Laravel finds the service provider and the `Mothtrap` facade. You do not edit `bootstrap/app.php` or `bootstrap/providers.php`.
 
-2. Open the project in rustybar. Copy the server key (`rbs_...`) from the Keys page.
+2. Open the project in Mothtrap. Copy the server key (`mts_...`) from the Keys page.
 
 3. Add the values to `.env` and to the secrets of the deploy:
 
    ```dotenv
-   RUSTYBAR_URL=https://errors.example.com
-   RUSTYBAR_KEY=rbs_...
+   MOTHTRAP_URL=https://errors.example.com
+   MOTHTRAP_KEY=mts_...
    ```
 
 4. Add the log channel to `config/logging.php`, and add it to the `stack` channel:
@@ -36,11 +37,11 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    ```php
    'stack' => [
        'driver' => 'stack',
-       'channels' => ['daily', 'rustybar'],
+       'channels' => ['daily', 'mothtrap'],
    ],
 
-   'rustybar' => [
-       'driver' => 'rustybar',
+   'mothtrap' => [
+       'driver' => 'mothtrap',
        'level' => 'warning',
    ],
    ```
@@ -48,15 +49,15 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
 5. Send a test exception and a test message:
 
    ```sh
-   php artisan rustybar:test
+   php artisan mothtrap:test
    ```
 
-   The command prints the answer of the server, the event ids and a link to the issues. If the server refuses the test, the command prints the error code and the fix, and exits with code 1. If `RUSTYBAR_ENABLED` is `false`, the command sends nothing and exits with code 1. The command prints the URL without a user name or a password.
+   The command prints the answer of the server, the event ids and a link to the issues. If the server refuses the test, the command prints the error code and the fix, and exits with code 1. If `MOTHTRAP_ENABLED` is `false`, the command sends nothing and exits with code 1. The command prints the URL without a user name or a password.
 
 To change more settings, publish the config file:
 
 ```sh
-php artisan vendor:publish --tag=rustybar-config
+php artisan vendor:publish --tag=mothtrap-config
 ```
 
 ## What the package sends
@@ -64,12 +65,12 @@ php artisan vendor:publish --tag=rustybar-config
 | Source | Event |
 |---|---|
 | The exception handler | The package adds a `reportable` callback. Laravel applies `dontReport`, `report()` and the throttle rules before the SDK sees the exception. |
-| The `rustybar` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
+| The `mothtrap` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
 | Queue jobs | A failed job has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. |
 | Console commands | A failed command has `contexts.command` and the command name as the transaction. A failed scheduled task is sent with `contexts.schedule`. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
-One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `rustybar` channel, the channel skips it.
+One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
 The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
 
@@ -83,16 +84,16 @@ By default, the event has only `user.id`. The package reads `Auth::user()` when 
 
 | Variable | Default | Effect |
 |---|---|---|
-| `RUSTYBAR_SEND_USER_EMAIL` | `false` | Sends `user.email`. |
-| `RUSTYBAR_SEND_USER_NAME` | `false` | Sends `user.name` and `user.username`. |
-| `RUSTYBAR_SEND_USER_IP` | `false` | Sends `user.ip_address` from `$request->ip()`, so the trusted proxies of the app apply. |
+| `MOTHTRAP_SEND_USER_EMAIL` | `false` | Sends `user.email`. |
+| `MOTHTRAP_SEND_USER_NAME` | `false` | Sends `user.name` and `user.username`. |
+| `MOTHTRAP_SEND_USER_IP` | `false` | Sends `user.ip_address` from `$request->ip()`, so the trusted proxies of the app apply. |
 
 To choose the user fields yourself, give a resolver in a service provider:
 
 ```php
-use Rustybar\Laravel\Facades\Rustybar;
+use Mothtrap\Laravel\Facades\Mothtrap;
 
-Rustybar::resolveUserUsing(fn ($user) => [
+Mothtrap::resolveUserUsing(fn ($user) => [
     'id' => $user->getAuthIdentifier(),
     'email' => $user->email,
 ]);
@@ -100,7 +101,7 @@ Rustybar::resolveUserUsing(fn ($user) => [
 
 The options above still decide which fields leave the app.
 
-The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. `X-Forwarded-For` needs `RUSTYBAR_SEND_USER_IP`. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`. It also removes secret values in free text, such as email addresses and tokens in exception and log messages. The "Privacy defaults" section of the [rustybar-php README](https://github.com/amedina068/rustybar-php#privacy-defaults) lists the rules.
+The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. `X-Forwarded-For` needs `MOTHTRAP_SEND_USER_IP`. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`. It also removes secret values in free text, such as email addresses and tokens in exception and log messages. The "Privacy defaults" section of the [mothtrap-php README](https://github.com/amedina068/mothtrap-php#privacy-defaults) lists the rules.
 
 ## Breadcrumbs
 
@@ -119,14 +120,14 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 
 | Key | Variable | Default |
 |---|---|---|
-| `url` | `RUSTYBAR_URL` | none. It must start with `https://`, or `http://` for an internal host (see [HTTP in Docker](#http-in-docker)). It must have no user name and no password. |
-| `key` | `RUSTYBAR_KEY` | none |
-| `enabled` | `RUSTYBAR_ENABLED` | `true` |
-| `environment` | `RUSTYBAR_ENVIRONMENT` | `APP_ENV` |
-| `release` | `RUSTYBAR_RELEASE` | The commit of `.git/HEAD`, read as a file |
-| `sample_rate` | `RUSTYBAR_SAMPLE_RATE` | `1.0` |
+| `url` | `MOTHTRAP_URL` | none. It must start with `https://`, or `http://` for an internal host (see [HTTP in Docker](#http-in-docker)). It must have no user name and no password. |
+| `key` | `MOTHTRAP_KEY` | none |
+| `enabled` | `MOTHTRAP_ENABLED` | `true` |
+| `environment` | `MOTHTRAP_ENVIRONMENT` | `APP_ENV` |
+| `release` | `MOTHTRAP_RELEASE` | The commit of `.git/HEAD`, read as a file |
+| `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` |
 | `send_user_email`, `send_user_name`, `send_user_ip` | see above | `false` |
-| `request_body` | `RUSTYBAR_REQUEST_BODY` | `never` (`small` is 10 KiB or less, `always` is 64 KiB or less) |
+| `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` (`small` is 10 KiB or less, `always` is 64 KiB or less) |
 | `request_headers` | | `[]`, more header names to send |
 | `scrub_fields` | | `[]`, more key words to remove |
 | `ignore_exceptions` | | `[]`, exception classes to drop |
@@ -134,16 +135,16 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | `max_breadcrumbs` | | `50` |
 | `before_send` | | `null`, an invokable class or a `[class, method]` pair |
 | `timeout`, `connect_timeout` | | `2.0` and `1.0` seconds |
-| `cache_store` | `RUSTYBAR_CACHE_STORE` | the default store |
+| `cache_store` | `MOTHTRAP_CACHE_STORE` | the default store |
 
-The SDK sends nothing when `url` or `key` is empty. Each SDK problem goes to the PHP error log one time, with the prefix `[rustybar]`.
+The SDK sends nothing when `url` or `key` is empty. Each SDK problem goes to the PHP error log one time, with the prefix `[mothtrap]`.
 
 ### The release
 
 Set the release in the deploy script, before `config:cache`:
 
 ```sh
-export RUSTYBAR_RELEASE="$(git rev-parse --short HEAD)"
+export MOTHTRAP_RELEASE="$(git rev-parse --short HEAD)"
 php artisan config:cache
 ```
 
@@ -153,14 +154,14 @@ Without this variable, the SDK reads the commit from `.git/HEAD`. The config cac
 
 After a `429` answer or a refused key, the SDK stops the sends. It keeps this state in the Laravel cache, so all PHP workers stop together. A refused key stops the sends for 10 minutes. A `429` stops the sends for at most 300 seconds. If the cache fails, the state stays in the process.
 
-`cache_store` (`RUSTYBAR_CACHE_STORE`) is the name of a store in `config/cache.php`. With `null`, the package uses the default store. Use a store that all workers of the app share, for example `redis`. The cache keys are `rustybar.<hash>.disabled` and `rustybar.<hash>.limits`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
+`cache_store` (`MOTHTRAP_CACHE_STORE`) is the name of a store in `config/cache.php`. With `null`, the package uses the default store. Use a store that all workers of the app share, for example `redis`. The cache keys are `mothtrap.<hash>.disabled` and `mothtrap.<hash>.limits`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
 
 ### HTTP in Docker
 
-The SDK sends the server key in each request, so it needs `https://` for a public host. An app in Docker often reaches rustybar by an internal name with no TLS. For example, the Compose service `rustybar`:
+The SDK sends the server key in each request, so it needs `https://` for a public host. An app in Docker often reaches Mothtrap by an internal name with no TLS. For example, the Compose service `mothtrap`:
 
 ```dotenv
-RUSTYBAR_URL=http://rustybar:8000
+MOTHTRAP_URL=http://mothtrap:8000
 ```
 
 The SDK accepts `http://` for these internal hosts:
@@ -170,69 +171,95 @@ The SDK accepts `http://` for these internal hosts:
 - A loopback or private IPv4 address: `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
 - The IPv6 loopback `::1`, or a unique local IPv6 address (`fc00::/7`).
 
-Link-local addresses (`169.254.0.0/16`, `fe80::/10`) need `https://`, because cloud metadata services use them. The SDK reads the host from the URL text only. It does no DNS lookup. The section "HTTPS and internal hosts" of the [rustybar-php README](https://github.com/amedina068/rustybar-php#https-and-internal-hosts) gives all the rules.
+Link-local addresses (`169.254.0.0/16`, `fe80::/10`) need `https://`, because cloud metadata services use them. The SDK reads the host from the URL text only. It does no DNS lookup. The section "HTTPS and internal hosts" of the [mothtrap-php README](https://github.com/amedina068/mothtrap-php#https-and-internal-hosts) gives all the rules.
 
 ## Tests of your app
 
 Bind a `MemoryTransport` in a test, and read the events:
 
 ```php
-use Rustybar\Transport\MemoryTransport;
-use Rustybar\Transport\TransportInterface;
+use Mothtrap\Transport\MemoryTransport;
+use Mothtrap\Transport\TransportInterface;
 
 $transport = new MemoryTransport();
 $this->app->instance(TransportInterface::class, $transport);
 ```
 
-Or set `RUSTYBAR_ENABLED=false` in `phpunit.xml` to send nothing.
+Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
+
+## Upgrade from rustybar-laravel 0.1
+
+Version 0.2.0 renames the package. Protocol 1.1 changes only the names. The server key and the behavior stay the same.
+
+1. Replace the package:
+
+   ```sh
+   composer remove rustybar/rustybar-laravel rustybar/rustybar-php
+   composer require mothtrap/mothtrap-laravel
+   ```
+
+   Until Packagist has the packages, change the `vcs` entries in `composer.json` to `https://github.com/amedina068/mothtrap-laravel` and `https://github.com/amedina068/mothtrap-php`.
+
+2. Change the namespace `Rustybar\` to `Mothtrap\` in the code of the app. The facade `Rustybar` is now `Mothtrap`.
+3. In `config/logging.php`, change the channel driver `rustybar` to `mothtrap`. Laravel does not know the driver `rustybar` any more.
+4. Rename the environment variables `RUSTYBAR_*` to `MOTHTRAP_*`, for example `RUSTYBAR_URL` to `MOTHTRAP_URL`.
+5. If the app has `config/rustybar.php`, rename it to `config/mothtrap.php`, and change `Rustybar\Release` in it to `Mothtrap\Release`. As an alternative, delete it and run `php artisan vendor:publish --tag=mothtrap-config`.
+6. The test command is now `php artisan mothtrap:test`. Run it.
+
+Until version 1.0.0, the package keeps these fallbacks. Each one logs one warning when the app starts:
+
+- `config/mothtrap.php` reads an old `RUSTYBAR_*` name when the `MOTHTRAP_*` name is not set. With a cached config, Laravel does not read `.env`, so the warning shows only for a variable of the process environment.
+- When the app has `config/rustybar.php` and no `config/mothtrap.php`, the package reads the old file. The class `Rustybar\Release` stays, so the old file loads.
+
+A server key that starts with `rbs_` stays valid. A new or rotated key starts with `mts_`.
 
 ## Move from rollbar-laravel
 
-1. Install this package and set `RUSTYBAR_URL` and `RUSTYBAR_KEY`.
-2. `RUSTYBAR_SEND_USER_EMAIL=true` replaces `capture_email => true`. The default resolver reads `Auth::user()`, so `person_fn` needs no replacement.
-3. In `config/logging.php`, add the `rustybar` channel and put it in place of `rollbar` in the `stack` channel.
+1. Install this package and set `MOTHTRAP_URL` and `MOTHTRAP_KEY`.
+2. `MOTHTRAP_SEND_USER_EMAIL=true` replaces `capture_email => true`. The default resolver reads `Auth::user()`, so `person_fn` needs no replacement.
+3. In `config/logging.php`, add the `mothtrap` channel and put it in place of `rollbar` in the `stack` channel.
 4. Do not copy `max_nesting_depth`. The SDK stops at depth 5.
-5. Run `php artisan rustybar:test`.
+5. Run `php artisan mothtrap:test`.
 6. One week later, run `composer remove rollbar/rollbar-laravel` and remove the `rollbar` channel.
 
-The rustybar server keeps each rollbar-laravel issue when the app moves. The migration guide of rustybar (`docs/migrate/from-rollbar.md`) has the full steps.
+The Mothtrap server keeps each rollbar-laravel issue when the app moves. The migration guide of Mothtrap (`docs/migrate/from-rollbar.md`) has the full steps.
 
 ## Troubleshooting
 
 | Output | Fix |
 |---|---|
-| `RUSTYBAR_URL or RUSTYBAR_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
-| `RUSTYBAR_ENABLED is false` | Set `RUSTYBAR_ENABLED=true`, then run `php artisan config:clear`. |
-| `The URL must start with https://` | Use `https://` in `RUSTYBAR_URL`, or an internal host (see [HTTP in Docker](#http-in-docker)). |
-| `The URL has user info` | Remove the user name and the password from `RUSTYBAR_URL`. |
-| `missing_key`, `malformed_key` | Use the server key. It starts with `rbs_`. |
+| `MOTHTRAP_URL or MOTHTRAP_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
+| `MOTHTRAP_ENABLED is false` | Set `MOTHTRAP_ENABLED=true`, then run `php artisan config:clear`. |
+| `The URL must start with https://` | Use `https://` in `MOTHTRAP_URL`, or an internal host (see [HTTP in Docker](#http-in-docker)). |
+| `The URL has user info` | Remove the user name and the password from `MOTHTRAP_URL`. |
+| `missing_key`, `malformed_key` | Use the server key. It starts with `mts_`, or with `rbs_` for a key from before the rename. |
 | `invalid_key` | Copy the current server key from the Keys page. |
 | `key_disabled` | Turn the key on, or use another key. |
-| `unknown_version`, or a plain `404` | The rustybar server is older than v0.4.0, or `RUSTYBAR_URL` is wrong. |
-| `The request did not reach the server` | Make sure that this server can reach `RUSTYBAR_URL`. |
-| `rate_limited` | Raise the limit of the key, or lower `RUSTYBAR_SAMPLE_RATE`. |
+| `unknown_version`, or a plain `404` | The server is older than v0.4.0, or `MOTHTRAP_URL` is wrong. |
+| `The request did not reach the server` | Make sure that this server can reach `MOTHTRAP_URL`. |
+| `rate_limited` | Raise the limit of the key, or lower `MOTHTRAP_SAMPLE_RATE`. |
 
 ## Later versions
 
-These features need a newer rustybar server, and come in a later SDK version:
+These features need a newer Mothtrap server, and come in a later SDK version:
 
-- `php artisan rustybar:deploy` sends a `deploy` item (protocol 1.1, rustybar v0.5).
-- `->rustybarMonitor()` on a scheduled task sends check-ins (protocol 1.2, rustybar v0.6).
+- `php artisan mothtrap:deploy` sends a `deploy` item (Mothtrap v0.6).
+- `->mothtrapMonitor()` on a scheduled task sends check-ins.
 
 ## Development
 
 You need PHP 8.2 or later with Composer, Node 22.12 or later, and git.
 
 ```sh
-git clone https://github.com/amedina068/rustybar-laravel.git
-cd rustybar-laravel
+git clone https://github.com/amedina068/mothtrap-laravel.git
+cd mothtrap-laravel
 composer install
 scripts/fetch-protocol.sh
 ```
 
-Composer gets `rustybar/rustybar-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `rustybar/rustybar-php`, remove that entry.
+Composer gets `mothtrap/mothtrap-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `mothtrap/mothtrap-php`, remove that entry.
 
-`scripts/fetch-protocol.sh` clones the [rustybar-protocol](https://github.com/amedina068/rustybar-protocol) tag of `.protocol-ref` into `.rustybar-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
+`scripts/fetch-protocol.sh` clones the [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) tag of `.protocol-ref` into `.mothtrap-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
 
 | Check | Command |
 |---|---|
@@ -240,7 +267,7 @@ Composer gets `rustybar/rustybar-php` from its GitHub repo through the `vcs` ent
 | Format | `vendor/bin/pint --test` |
 | Static analysis (level max) | `vendor/bin/phpstan analyse` |
 | Version and CHANGELOG | `php scripts/check-version.php` |
-| Contract suite | `node .rustybar-protocol/contract/runner/run.mjs --root .` |
+| Contract suite | `node .mothtrap-protocol/contract/runner/run.mjs --root .` |
 
 The contract suite runs the `laravel-11`, `laravel-12` and `laravel-13` drivers of `contract/drivers/` against the scenarios of the pinned protocol tag. Each driver is a small Testbench app that installs this repo through a path repository.
 

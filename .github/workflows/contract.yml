@@ -42,7 +42,7 @@ jobs:
 
       # Clones the tag of .protocol-ref: the reference server, the runner and
       # the scenarios.
-      - name: Get the pinned rustybar-protocol tag
+      - name: Get the pinned mothtrap-protocol tag
         run: scripts/fetch-protocol.sh
 
       # The runner reads the driver of this repo (contract/drivers) and runs
@@ -50,7 +50,7 @@ jobs:
       - name: Run the contract suite
         env:
           DRIVER: ${{ matrix.driver }}
-        run: node .rustybar-protocol/contract/runner/run.mjs --root . --driver "$DRIVER" --json "contract/results/$DRIVER.json"
+        run: node .mothtrap-protocol/contract/runner/run.mjs --root . --driver "$DRIVER" --json "contract/results/$DRIVER.json"
 
       - name: Upload the results
         if: always()

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Console;
+namespace Mothtrap\Laravel\Console;
 
 use Illuminate\Console\Command;
-use Rustybar\Client;
-use Rustybar\Laravel\ClientFactory;
-use Rustybar\Level;
-use Rustybar\Options;
-use Rustybar\Transport\MemoryStateStore;
-use Rustybar\Transport\SendResult;
+use Mothtrap\Client;
+use Mothtrap\Laravel\ClientFactory;
+use Mothtrap\Level;
+use Mothtrap\Options;
+use Mothtrap\Transport\MemoryStateStore;
+use Mothtrap\Transport\SendResult;
 
 /**
  * Sends one test exception and one test message, and prints the answer of
@@ -18,23 +18,23 @@ use Rustybar\Transport\SendResult;
  */
 final class TestCommand extends Command
 {
-    protected $signature = 'rustybar:test';
+    protected $signature = 'mothtrap:test';
 
-    protected $description = 'Send a test exception and a test message to rustybar';
+    protected $description = 'Send a test exception and a test message to Mothtrap';
 
     public function handle(): int
     {
-        $config = $this->laravel->make('config')->get('rustybar');
+        $config = $this->laravel->make('config')->get('mothtrap');
         $config = is_array($config) ? $config : [];
         if (empty($config['url']) || empty($config['key'])) {
-            $this->error('RUSTYBAR_URL or RUSTYBAR_KEY is empty. Set both in .env, then run php artisan config:clear.');
+            $this->error('MOTHTRAP_URL or MOTHTRAP_KEY is empty. Set both in .env, then run php artisan config:clear.');
 
             return self::FAILURE;
         }
 
         // The command does not turn on an SDK that the app turned off (audit P14).
         if (! filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
-            $this->error('RUSTYBAR_ENABLED is false, so the SDK sends nothing. Set RUSTYBAR_ENABLED=true, then run php artisan config:clear.');
+            $this->error('MOTHTRAP_ENABLED is false, so the SDK sends nothing. Set MOTHTRAP_ENABLED=true, then run php artisan config:clear.');
 
             return self::FAILURE;
         }
@@ -51,18 +51,18 @@ final class TestCommand extends Command
             $logged[] = $message;
         };
         unset($options['transport']);
-        if ($this->laravel->bound(\Rustybar\Transport\TransportInterface::class)) {
-            $options['transport'] = $this->laravel->make(\Rustybar\Transport\TransportInterface::class);
+        if ($this->laravel->bound(\Mothtrap\Transport\TransportInterface::class)) {
+            $options['transport'] = $this->laravel->make(\Mothtrap\Transport\TransportInterface::class);
         }
         $client = new Client(new Options($options));
         $url = self::withoutUserInfo(rtrim(is_string($config['url']) ? $config['url'] : '', '/'));
 
         $this->line('Sending to ' . $url . '/api/ingest/v1/batch');
         $exceptionId = $client->captureException(
-            new TestException('This is a test exception from php artisan rustybar:test.'),
+            new TestException('This is a test exception from php artisan mothtrap:test.'),
             ['type' => 'laravel.test_command', 'handled' => true],
         );
-        $messageId = $client->captureMessage('This is a test message from php artisan rustybar:test.', Level::Info);
+        $messageId = $client->captureMessage('This is a test message from php artisan mothtrap:test.', Level::Info);
         $results = $client->flush();
 
         $result = $results[0] ?? null;
@@ -77,7 +77,7 @@ final class TestCommand extends Command
 
         if ($result->status === null) {
             $this->error('The request did not reach the server: ' . (string) $result->message);
-            $this->line('Make sure that RUSTYBAR_URL is correct and that this server can reach it.');
+            $this->line('Make sure that MOTHTRAP_URL is correct and that this server can reach it.');
 
             return self::FAILURE;
         }
@@ -115,16 +115,16 @@ final class TestCommand extends Command
     private static function fix(?string $code, int $status): string
     {
         return match ($code) {
-            'missing_key', 'malformed_key' => 'Set RUSTYBAR_KEY to the server key of the project. It starts with rbs_.',
+            'missing_key', 'malformed_key' => 'Set MOTHTRAP_KEY to the server key of the project. It starts with mts_, or with rbs_ for a key from before the rename.',
             'invalid_key' => 'Copy the current server key from the Keys page of the project.',
             'key_disabled' => 'Turn the key on in the Keys page, or use another key.',
-            'key_in_query' => 'Remove the key from RUSTYBAR_URL. The SDK sends it in a header.',
+            'key_in_query' => 'Remove the key from MOTHTRAP_URL. The SDK sends it in a header.',
             'server_key_in_browser' => 'A proxy added an Origin header. A server key cannot send from a browser.',
-            'unknown_version' => 'The rustybar server is older than v0.4.0. Upgrade the server.',
+            'unknown_version' => 'The server is older than v0.4.0. Upgrade the server.',
             'rate_limited', 'spool_full', 'too_many_failures' => 'Wait for the time in Retry-After, then try again.',
             'no_item_accepted' => 'Read the item errors of the answer. The server refused each item.',
             default => $status === 404
-                ? 'The rustybar server is older than v0.4.0, or RUSTYBAR_URL is wrong.'
+                ? 'The server is older than v0.4.0, or MOTHTRAP_URL is wrong.'
                 : 'Read the answer of the server above.',
         };
     }

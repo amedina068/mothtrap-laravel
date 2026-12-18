@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel;
+namespace Mothtrap\Laravel;
 
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Container\Container;
-use Rustybar\Transport\MemoryStateStore;
-use Rustybar\Transport\StateStoreInterface;
+use Mothtrap\Transport\MemoryStateStore;
+use Mothtrap\Transport\StateStoreInterface;
 use Throwable;
 
 /**

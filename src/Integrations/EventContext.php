@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Integrations;
+namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
@@ -12,9 +12,9 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
-use Rustybar\Client;
-use Rustybar\Event\RequestCollector;
-use Rustybar\Laravel\RustybarManager;
+use Mothtrap\Client;
+use Mothtrap\Event\RequestCollector;
+use Mothtrap\Laravel\MothtrapManager;
 use Throwable;
 
 /**
@@ -28,7 +28,7 @@ final class EventContext
 
     private readonly RequestCollector $collector;
 
-    public function __construct(private readonly Container $app, private readonly RustybarManager $manager)
+    public function __construct(private readonly Container $app, private readonly MothtrapManager $manager)
     {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);

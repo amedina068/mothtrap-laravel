@@ -2,25 +2,25 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Tests;
+namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\Facades\Log;
+use Mothtrap\Client;
+use Mothtrap\Laravel\MothtrapServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
-use Rustybar\Client;
-use Rustybar\Laravel\RustybarServiceProvider;
 
 final class DisabledTest extends Orchestra
 {
     protected function getPackageProviders($app): array
     {
-        return [RustybarServiceProvider::class];
+        return [MothtrapServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void
     {
-        $app['config']->set('rustybar.url', null);
-        $app['config']->set('rustybar.key', null);
-        $app['config']->set('logging.channels.rustybar', ['driver' => 'rustybar']);
+        $app['config']->set('mothtrap.url', null);
+        $app['config']->set('mothtrap.key', null);
+        $app['config']->set('logging.channels.mothtrap', ['driver' => 'mothtrap']);
     }
 
     public function test_with_no_url_and_no_key_the_app_works_and_nothing_is_sent(): void
@@ -29,7 +29,7 @@ final class DisabledTest extends Orchestra
 
         self::assertFalse($client->isEnabled());
         self::assertNull($client->captureMessage('x'));
-        Log::channel('rustybar')->error('The channel still works.');
+        Log::channel('mothtrap')->error('The channel still works.');
         self::assertSame([], $client->flush());
     }
 }

@@ -2,28 +2,28 @@
 
 declare(strict_types=1);
 
-namespace Rustybar\Laravel\Logging;
+namespace Mothtrap\Laravel\Logging;
 
 use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Level as MonologLevel;
 use Monolog\LogRecord;
-use Rustybar\Client;
-use Rustybar\Level;
+use Mothtrap\Client;
+use Mothtrap\Level;
 use Throwable;
 
 /**
- * The handler of the "rustybar" log channel. Each record at or above the
+ * The handler of the "mothtrap" log channel. Each record at or above the
  * level of the channel becomes an event. A record below the level becomes a
  * breadcrumb. A record with an exception that the exception handler already
  * sent is skipped, so one error makes one event.
  */
-final class RustybarLogHandler extends AbstractProcessingHandler
+final class MothtrapLogHandler extends AbstractProcessingHandler
 {
     public function __construct(
         private readonly Client $client,
         int|string|MonologLevel $level = MonologLevel::Warning,
         bool $bubble = true,
-        private readonly string $channel = 'rustybar',
+        private readonly string $channel = 'mothtrap',
     ) {
         parent::__construct($level, $bubble);
     }
