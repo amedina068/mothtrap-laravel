@@ -8,7 +8,7 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 | SDK | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|
-| Unreleased (`main`) | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
+| 0.3.x | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 | 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 
@@ -339,10 +339,6 @@ scripts/fetch-protocol.sh
 ```
 
 Composer gets `mothtrap/mothtrap-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `mothtrap/mothtrap-php`, remove that entry.
-
-`mothtrap:deploy` needs `Mothtrap\Deploy`, which is not in a tagged version of `mothtrap/mothtrap-php` yet. Thus `composer.json` and the drivers in `contract/drivers/laravel-*` require `0.2.x-dev`, the `main` branch of `mothtrap-php`. The release changes this constraint to the new tag.
-
-The pinned protocol tag has no deploy item. Until `.protocol-ref` names a tag of protocol 1.2, the deploy tests validate the batches against `tests/Fixtures/deploy-1.2.schema.json`. The reference server test of an accepted deploy runs only with a checkout of protocol 1.2 in `MOTHTRAP_PROTOCOL_DIR`.
 
 `scripts/fetch-protocol.sh` clones the [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) tag of `.protocol-ref` into `.mothtrap-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
 

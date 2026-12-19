@@ -4,6 +4,10 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+This release adds `php artisan mothtrap:deploy` (protocol 1.2). A deploy needs Mothtrap server v0.6.0 or later. The events do not change, so the SDK keeps working with server v0.4.0 and later.
+
 ### Added
 
 - `php artisan mothtrap:deploy` sends a `deploy` item of protocol 1.2 and prints a one-line result. The options are `--environment`, `--release`, `--commit`, `--repository`, `--name` and `--url`. The command reads the commit from `MOTHTRAP_COMMIT`, else from `.git/HEAD` (with `packed-refs`), and the repository from `MOTHTRAP_REPOSITORY`, else from the `origin` URL. It runs no shell command. The README section "Send a deploy" gives the steps for Forge, Envoyer and GitHub Actions.
@@ -11,7 +15,9 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ### Changed
 
-- The package requires `mothtrap/mothtrap-php` `0.2.x-dev` (the `main` branch), because `mothtrap:deploy` needs its new `Deploy` class. The release changes the constraint to the new tag of `mothtrap-php`. The drivers in `contract/drivers/laravel-*` have the same constraint.
+- The package requires `mothtrap/mothtrap-php` `^0.3.0`, because `mothtrap:deploy` needs its new `Deploy` class. The drivers in `contract/drivers/laravel-*` have the same constraint. The `vcs` entry for `https://github.com/amedina068/mothtrap-php` stays until Packagist has the package.
+- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.2.0` (`.protocol-ref`). Before, they used `protocol-v1.1.1`. The deploy tests validate each batch against the schema of the tag, and the copy `tests/Fixtures/deploy-1.2.schema.json` is removed.
+- The branch alias of `main` is `0.3.x-dev`.
 - The SDK speaks protocol 1.2 through `mothtrap-php`. It sends the header `Mothtrap-Protocol: 1.2`.
 
 ## [0.2.0] - 2026-12-17
