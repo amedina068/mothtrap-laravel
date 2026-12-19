@@ -6,6 +6,7 @@ namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\ServiceProvider;
 use Mothtrap\Client;
+use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Laravel\MothtrapServiceProvider;
@@ -64,7 +65,7 @@ final class ServiceProviderTest extends TestCase
         self::assertSame('mothtrap.php.laravel', $batch['sdk']['name']);
         self::assertContains('exception_handler', $batch['sdk']['integrations']);
         self::assertContains('queue', $batch['sdk']['integrations']);
-        self::assertContains(['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => '0.2.0'], $batch['sdk']['packages']);
+        self::assertContains(['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => ClientFactory::VERSION], $batch['sdk']['packages']);
         self::assertSame('laravel', $batch['items'][0]['data']['contexts']['framework']['name']);
     }
 }

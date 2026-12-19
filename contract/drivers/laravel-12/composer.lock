@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f5f47d2050b3bf64f903db67ebc8f81b",
+    "content-hash": "ccddc0292122a41a433cc245e7ab857a",
     "packages": [
         {
             "name": "brick/math",
@@ -2559,17 +2559,17 @@
         },
         {
             "name": "mothtrap/mothtrap-laravel",
-            "version": "0.2.x-dev",
+            "version": "0.3.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "40fac7e88747ff5143d3bdf88c5f1510f6b70a33"
+                "reference": "b595d824a6c534ea5d42b008e6b343b115b29363"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
-                "mothtrap/mothtrap-php": "0.2.x-dev",
+                "mothtrap/mothtrap-php": "^0.3.0",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -2584,7 +2584,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.2.x-dev"
+                    "dev-main": "0.3.x-dev"
                 },
                 "laravel": {
                     "providers": [
@@ -2654,16 +2654,16 @@
         },
         {
             "name": "mothtrap/mothtrap-php",
-            "version": "dev-main",
+            "version": "v0.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/mothtrap-php",
-                "reference": "3ac0233ce0d7bccc7e4cada881b8d9273cb0762c"
+                "reference": "386afa248f04e0318692182c7fe4bbfdd36c4ac2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/3ac0233ce0d7bccc7e4cada881b8d9273cb0762c",
-                "reference": "3ac0233ce0d7bccc7e4cada881b8d9273cb0762c",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/386afa248f04e0318692182c7fe4bbfdd36c4ac2",
+                "reference": "386afa248f04e0318692182c7fe4bbfdd36c4ac2",
                 "shasum": ""
             },
             "require": {
@@ -2682,11 +2682,10 @@
                 "ext-mbstring": "The serializer cuts long strings at a character boundary.",
                 "ext-zlib": "The transport compresses a body larger than 1 KiB with gzip."
             },
-            "default-branch": true,
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.2.x-dev"
+                    "dev-main": "0.3.x-dev"
                 }
             },
             "autoload": {
@@ -2737,7 +2736,7 @@
                 "issues": "https://github.com/amedina068/mothtrap-php/issues",
                 "source": "https://github.com/amedina068/mothtrap-php"
             },
-            "time": "2026-12-18T21:46:08+00:00"
+            "time": "2026-12-19T01:45:42+00:00"
         },
         {
             "name": "nesbot/carbon",
@@ -8909,8 +8908,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "mothtrap/mothtrap-laravel": 20,
-        "mothtrap/mothtrap-php": 20
+        "mothtrap/mothtrap-laravel": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,
