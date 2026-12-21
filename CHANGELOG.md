@@ -4,6 +4,10 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: the README section "Move from rollbar-laravel" no longer says that the server keeps each rollbar-laravel issue. Mothtrap server v0.9.0 removed the bridge that joined these issues, so the same error makes a new issue after the move. The section no longer tells you to keep rollbar-laravel for one week.
+
 ## [0.3.0] - 2026-12-18
 
 This release adds `php artisan mothtrap:deploy` (protocol 1.2). A deploy needs Mothtrap server v0.6.0 or later. The events do not change, so the SDK keeps working with server v0.4.0 and later.
