@@ -293,18 +293,6 @@ Until version 1.0.0, the package keeps these fallbacks. Each one logs one warnin
 
 A server key that starts with `rbs_` stays valid. A new or rotated key starts with `mts_`.
 
-## Move from rollbar-laravel
-
-1. Install this package and set `MOTHTRAP_URL` and `MOTHTRAP_KEY`.
-2. `MOTHTRAP_SEND_USER_EMAIL=true` replaces `capture_email => true`. The default resolver reads `Auth::user()`, so `person_fn` needs no replacement.
-3. In `config/logging.php`, add the `mothtrap` channel and put it in place of `rollbar` in the `stack` channel.
-4. Do not copy `max_nesting_depth`. The SDK stops at depth 5.
-5. Run `php artisan mothtrap:test`.
-6. Run `composer remove rollbar/rollbar-laravel`.
-7. Remove the `rollbar` channel from `config/logging.php`.
-
-After the move, the same error makes a new issue in Mothtrap. The old rollbar-laravel issues stay in the dashboard until the retention period of the project ends. Resolve each old issue. The migration guide of Mothtrap (`docs/migrate/from-rollbar.md`) has the full steps.
-
 ## Troubleshooting
 
 | Output | Fix |
