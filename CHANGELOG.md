@@ -4,8 +4,11 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Changed
 
+- Composer gets `mothtrap/mothtrap-php` from Packagist. `composer.json` and the drivers in `contract/drivers/laravel-*` no longer have the `vcs` entry for its GitHub repo. The branch alias of `main` is `0.4.x-dev`.
 - Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.0` (`.protocol-ref`). Before, they used `protocol-v1.2.0`. The drivers `laravel-11`, `laravel-12` and `laravel-13` keep the results of their 21 scenarios, also `console_command`.
 - The package requires `mothtrap/mothtrap-php` `^0.4.0`. Before, it required `^0.3.0`. The drivers in `contract/drivers/laravel-*` have the same constraint, and their `composer.lock` files have `v0.4.0`.
 - The SDK speaks protocol 1.3 through `mothtrap-php`. It sends the header `Mothtrap-Protocol: 1.3`. The caught exception has `mechanism.exception_id` 0. Each `getPrevious()` exception has the mechanism `type` `chained`, the `source` `previous`, its position as `exception_id` and the position of its parent as `parent_id`.

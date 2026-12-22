@@ -17,11 +17,9 @@ Packagist reads this repo. A tag `vX.Y.Z` on `main` makes a new version. Nothing
 
 After step 5, each new tag updates Packagist in about one minute.
 
-## Why the vcs entry is there
+## Why the vcs entry was there
 
-Packagist does not have `mothtrap/mothtrap-php` yet. Until it has the package, Composer gets it from its GitHub repo through the `vcs` entry. The constraint `^0.4.0` resolves to the git tag `v0.4.0` of `mothtrap-php`, or a later `0.4.x` tag. The tags `v0.1.x` of both repos have the old package names `rustybar/rustybar-php` and `rustybar/rustybar-laravel`.
-
-Composer reads `repositories` only from the root package. An app that installs this package from Packagist ignores the `vcs` entry. Thus remove the entry before the first release (step 2).
+Before v0.4.0, Packagist did not have `mothtrap/mothtrap-php`. Composer got it from its GitHub repo through a `vcs` entry in `composer.json` and in the drivers. v0.4.0 removed the entry. Composer now gets `mothtrap/mothtrap-php` from Packagist.
 
 ## Versions and tags
 

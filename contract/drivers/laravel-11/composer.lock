@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f7250d3a73f033d8c417aee1515e13b8",
+    "content-hash": "f16b82386ad1d3746ca5df3fabb569f4",
     "packages": [
         {
             "name": "brick/math",
@@ -2552,11 +2552,11 @@
         },
         {
             "name": "mothtrap/mothtrap-laravel",
-            "version": "0.3.x-dev",
+            "version": "0.4.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "40ad9d8b4a17020a6ec2c69239861b8e0766c6fc"
+                "reference": "a196872c4221554e23ba588f1efc3a0e5fbb3645"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
@@ -2577,7 +2577,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.3.x-dev"
+                    "dev-main": "0.4.x-dev"
                 },
                 "laravel": {
                     "providers": [
@@ -2650,7 +2650,7 @@
             "version": "v0.4.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/amedina068/mothtrap-php",
+                "url": "https://github.com/amedina068/mothtrap-php.git",
                 "reference": "3a0f0ff0ea8f7137043c704fd39e1abe6b943347"
             },
             "dist": {
@@ -2686,25 +2686,7 @@
                     "Mothtrap\\": "src/"
                 }
             },
-            "autoload-dev": {
-                "psr-4": {
-                    "Mothtrap\\Tests\\": "tests/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "lint": [
-                    "pint --test"
-                ],
-                "format": [
-                    "pint"
-                ],
-                "analyse": [
-                    "phpstan analyse --memory-limit=1G"
-                ]
-            },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
