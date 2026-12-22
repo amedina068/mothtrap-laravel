@@ -19,7 +19,7 @@ After step 5, each new tag updates Packagist in about one minute.
 
 ## Why the vcs entry is there
 
-Packagist does not have `mothtrap/mothtrap-php` yet. Until it has the package, Composer gets it from its GitHub repo through the `vcs` entry. The constraint `^0.3.0` resolves to the git tag `v0.3.0` of `mothtrap-php`, or a later `0.3.x` tag. The tags `v0.1.x` of both repos have the old package names `rustybar/rustybar-php` and `rustybar/rustybar-laravel`.
+Packagist does not have `mothtrap/mothtrap-php` yet. Until it has the package, Composer gets it from its GitHub repo through the `vcs` entry. The constraint `^0.4.0` resolves to the git tag `v0.4.0` of `mothtrap-php`, or a later `0.4.x` tag. The tags `v0.1.x` of both repos have the old package names `rustybar/rustybar-php` and `rustybar/rustybar-laravel`.
 
 Composer reads `repositories` only from the root package. An app that installs this package from Packagist ignores the `vcs` entry. Thus remove the entry before the first release (step 2).
 
@@ -28,7 +28,7 @@ Composer reads `repositories` only from the root package. An app that installs t
 - The tags are `vX.Y.Z`, for example `v0.1.0`. A pre-release has a suffix, for example `v0.2.0-beta.1`.
 - `1.0.0` comes after two owner apps ran the SDKs in production for two weeks (`PLAN.md`, section 4).
 - When this package needs a new feature of `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in `composer.json`.
-- `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.3.0`. When this package needs a feature of a newer `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in all four files. Composer does not install a package that needs a dev version from Packagist.
+- `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.4.0`. When this package needs a feature of a newer `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in all four files. Composer does not install a package that needs a dev version from Packagist.
 
 ## Make a release
 
