@@ -4,6 +4,7 @@
   "description": "A small Laravel 11 app (Testbench) with mothtrap/mothtrap-laravel: routes, queue jobs, commands and log calls.",
   "setup": [["composer", "update", "--working-dir", "contract/drivers/laravel-11", "--no-interaction", "--prefer-dist", "--quiet"]],
   "command": ["php", "contract/drivers/laravel/run.php", "laravel-11"],
+  "capabilities": ["exception_source"],
   "scenarios": [
     "exception_basic", "handled_exception", "exception_chain", "message_template", "log_levels",
     "release_environment", "user_default", "user_opt_in", "request_allow_list", "pii_server_scrub",

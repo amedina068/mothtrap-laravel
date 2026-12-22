@@ -6,8 +6,11 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ### Changed
 
-- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.0` (`.protocol-ref`). Before, they used `protocol-v1.2.0`. The drivers `laravel-11`, `laravel-12` and `laravel-13` keep their 21 scenarios and their results, also `console_command`.
-- The drivers do not declare the capability `exception_source` yet. They install the released `mothtrap/mothtrap-php` `^0.3.0`, which sends the exception chain of protocol 1.2. The capability comes with the next release of `mothtrap-php`.
+- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.0` (`.protocol-ref`). Before, they used `protocol-v1.2.0`. The drivers `laravel-11`, `laravel-12` and `laravel-13` keep the results of their 21 scenarios, also `console_command`.
+- The package requires `mothtrap/mothtrap-php` `^0.4.0`. Before, it required `^0.3.0`. The drivers in `contract/drivers/laravel-*` have the same constraint, and their `composer.lock` files have `v0.4.0`.
+- The SDK speaks protocol 1.3 through `mothtrap-php`. It sends the header `Mothtrap-Protocol: 1.3`. The caught exception has `mechanism.exception_id` 0. Each `getPrevious()` exception has the mechanism `type` `chained`, the `source` `previous`, its position as `exception_id` and the position of its parent as `parent_id`.
+- A server of protocol 1.2 or older drops the new mechanism fields and reads the list as a chain, as before. The events keep working with Mothtrap server v0.4.0 and later.
+- Tests: the drivers `laravel-11`, `laravel-12` and `laravel-13` declare the capability `exception_source`. They run one more scenario, `exception_chain_source` of `protocol-v1.3.0`, and pass 22 scenarios each.
 
 - Docs: the README section "Move from rollbar-laravel" no longer says that the server keeps each rollbar-laravel issue. Mothtrap server v0.9.0 removed the bridge that joined these issues, so the same error makes a new issue after the move. The section no longer tells you to keep rollbar-laravel for one week.
 

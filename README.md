@@ -8,9 +8,12 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 | SDK | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|
+| `main` (not released) | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.3.x | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 | 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
+
+Protocol 1.3 sends the links between exceptions as a tree. Mothtrap server v0.9.0 and later shows the source of each link. An older server reads the list as a chain, as before.
 
 SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
 

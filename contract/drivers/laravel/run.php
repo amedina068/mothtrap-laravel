@@ -143,6 +143,17 @@ $scenarios = [
         report(new LogicException('outer', 0, new RuntimeException('inner')));
         driver_flush();
     },
+    'exception_chain_source' => static function () use (&$output): void {
+        report(new LogicException('chain_source one', 0, new RuntimeException('chain_source one cause')));
+        report(new LogicException('chain_source two', 0, new RuntimeException('chain_source two middle', 0, new InvalidArgumentException('chain_source two root'))));
+        report(new RuntimeException('chain_source alone'));
+        driver_flush();
+        $output['expect'] = ['chains' => [
+            ['message' => 'chain_source one', 'sources' => ['previous']],
+            ['message' => 'chain_source two', 'sources' => ['previous', 'previous']],
+            ['message' => 'chain_source alone', 'sources' => []],
+        ]];
+    },
     'message_template' => static function (): void {
         Log::error('Order {order} failed', ['order' => 42]);
         driver_flush();

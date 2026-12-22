@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "de3216973079b5cb142fd7f243089724",
+    "content-hash": "4055fad027365e01676da0aa6786b3ba",
     "packages": [
         {
             "name": "brick/math",
@@ -2577,13 +2577,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "b595d824a6c534ea5d42b008e6b343b115b29363"
+                "reference": "40ad9d8b4a17020a6ec2c69239861b8e0766c6fc"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
-                "mothtrap/mothtrap-php": "^0.3.0",
+                "mothtrap/mothtrap-php": "^0.4.0",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -2668,16 +2668,16 @@
         },
         {
             "name": "mothtrap/mothtrap-php",
-            "version": "v0.3.0",
+            "version": "v0.4.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/mothtrap-php",
-                "reference": "386afa248f04e0318692182c7fe4bbfdd36c4ac2"
+                "reference": "3a0f0ff0ea8f7137043c704fd39e1abe6b943347"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/386afa248f04e0318692182c7fe4bbfdd36c4ac2",
-                "reference": "386afa248f04e0318692182c7fe4bbfdd36c4ac2",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/3a0f0ff0ea8f7137043c704fd39e1abe6b943347",
+                "reference": "3a0f0ff0ea8f7137043c704fd39e1abe6b943347",
                 "shasum": ""
             },
             "require": {
@@ -2750,7 +2750,7 @@
                 "issues": "https://github.com/amedina068/mothtrap-php/issues",
                 "source": "https://github.com/amedina068/mothtrap-php"
             },
-            "time": "2026-12-19T01:45:42+00:00"
+            "time": "2026-12-22T02:40:15+00:00"
         },
         {
             "name": "nesbot/carbon",
