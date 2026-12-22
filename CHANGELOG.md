@@ -6,6 +6,9 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ### Changed
 
+- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.0` (`.protocol-ref`). Before, they used `protocol-v1.2.0`. The drivers `laravel-11`, `laravel-12` and `laravel-13` keep their 21 scenarios and their results, also `console_command`.
+- The drivers do not declare the capability `exception_source` yet. They install the released `mothtrap/mothtrap-php` `^0.3.0`, which sends the exception chain of protocol 1.2. The capability comes with the next release of `mothtrap-php`.
+
 - Docs: the README section "Move from rollbar-laravel" no longer says that the server keeps each rollbar-laravel issue. Mothtrap server v0.9.0 removed the bridge that joined these issues, so the same error makes a new issue after the move. The section no longer tells you to keep rollbar-laravel for one week.
 
 ## [0.3.0] - 2026-12-18
