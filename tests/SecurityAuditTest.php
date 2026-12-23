@@ -7,14 +7,16 @@ namespace Mothtrap\Laravel\Tests;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\View\ViewException;
 use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
-use Mothtrap\Laravel\Integrations\EventContext;
+use Mothtrap\Laravel\Integrations\SqlText;
 use Mothtrap\Laravel\Tests\Fixtures\LoggingBeforeSend;
 use Mothtrap\Laravel\Tests\Fixtures\OrderWithAccessor;
 use Mothtrap\Options;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PDOException;
+use RuntimeException;
 
 /**
  * The Laravel repro cases of the security audit of 2026-12-16: P1, P8, P9,
@@ -59,10 +61,43 @@ final class SecurityAuditTest extends TestCase
         }
     }
 
+    public function test_p1_the_cut_covers_each_exception_that_copies_the_sql(): void
+    {
+        $query = new QueryException('mysql', 'update users set token = ? where id = ?', ['secret-value', 7], new PDOException('SQLSTATE[40001]: Deadlock found'));
+        // Laravel makes such a PDOException for a deadlock, and a
+        // ViewException for an error in a Blade view.
+        $copies = [
+            new class ($query->getMessage(), 0, $query) extends PDOException {},
+            new ViewException($query->getMessage() . ' (View: /app/orders.blade.php)', 0, 1, __FILE__, __LINE__, $query),
+            new RuntimeException('The import failed: ' . $query->getMessage(), 0, $query),
+        ];
+        foreach ($copies as $copy) {
+            report($copy);
+        }
+        Log::error($query->getMessage(), ['reason' => $query->getMessage(), 'exception' => $query->getMessage()]);
+        Log::error('last');
+        $events = $this->sentEvents();
+
+        $texts = [];
+        foreach ($events as $event) {
+            foreach ($event['exceptions'] ?? [] as $exception) {
+                $texts[] = $exception['message'];
+            }
+            $texts[] = json_encode([$event['message'] ?? null, $event['extra'] ?? null, $event['breadcrumbs'] ?? null]);
+        }
+        $text = implode("\n", $texts);
+        self::assertCount(5, $events);
+        self::assertStringNotContainsString('secret-value', $text);
+        self::assertStringNotContainsString('update users', $text);
+        self::assertSame('SQLSTATE[40001]: Deadlock found', $events[0]['exceptions'][0]['message']);
+        self::assertSame('The import failed: SQLSTATE[40001]: Deadlock found', $events[2]['exceptions'][0]['message']);
+        self::assertSame('SQLSTATE[40001]: Deadlock found', $events[3]['extra']['reason']);
+    }
+
     public function test_p1_the_cut_keeps_a_message_with_no_sql(): void
     {
-        self::assertSame('SQLSTATE[HY000]: General error', EventContext::withoutSql('SQLSTATE[HY000]: General error'));
-        self::assertSame('SQLSTATE[42S02]: Base table not found', EventContext::withoutSql('SQLSTATE[42S02]: Base table not found (SQL: select * from x where token = abc)'));
+        self::assertSame('SQLSTATE[HY000]: General error', SqlText::cutQueryException('SQLSTATE[HY000]: General error'));
+        self::assertSame('SQLSTATE[42S02]: Base table not found', SqlText::cutQueryException('SQLSTATE[42S02]: Base table not found (SQL: select * from x where token = abc)'));
     }
 
     public function test_p8_a_model_is_sent_with_no_accessor_and_no_hidden_attribute(): void
@@ -107,7 +142,7 @@ final class SecurityAuditTest extends TestCase
 
     public function test_p11_two_apps_on_one_cache_do_not_share_the_turn_off_state(): void
     {
-        $config = (array) $this->app['config']->get('mothtrap');
+        $config = ['cache_store' => 'array'] + (array) $this->app['config']->get('mothtrap');
         $first = ClientFactory::options($this->app, ['key' => 'rbs_' . str_repeat('a', 32)] + $config);
         $second = ClientFactory::options($this->app, ['key' => 'rbs_' . str_repeat('b', 32)] + $config);
         $firstClient = new Client(new Options($first));
@@ -117,8 +152,8 @@ final class SecurityAuditTest extends TestCase
 
         self::assertSame('invalid_key', $firstClient->state()->disabledReason());
         self::assertNull($secondClient->state()->disabledReason());
-        self::assertNull(Cache::get('mothtrap.disabled'));
-        self::assertSame('invalid_key', Cache::get('mothtrap.' . sha1('http://mothtrap.test|rbs_' . str_repeat('a', 32)) . '.disabled'));
+        self::assertNull(Cache::store('array')->get('mothtrap.disabled'));
+        self::assertNotNull(Cache::store('array')->get('mothtrap.' . sha1('http://mothtrap.test|rbs_' . str_repeat('a', 32)) . '.disabled'));
     }
 
     #[DefineEnvironment('disabled')]

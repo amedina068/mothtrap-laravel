@@ -6,6 +6,7 @@ namespace Mothtrap\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
 use Mothtrap\Options;
 use Mothtrap\SdkLogger;
@@ -29,10 +30,25 @@ final class ClientFactory
         try {
             return new Client(new Options(self::options($app, $config)));
         } catch (Throwable $error) {
-            (new SdkLogger())->error('The configuration in config/mothtrap.php is not valid, so the SDK is off: ' . $error->getMessage());
+            self::setupLogger($app)->setup('The configuration in config/mothtrap.php is not valid, so the SDK is off: ' . $error->getMessage());
 
             return new Client(new Options(['enabled' => false, 'release' => null]));
         }
+    }
+
+    /**
+     * Logs a problem that each web request finds again. It goes to the PHP
+     * error log one time in an hour, and never to a log channel of the app,
+     * because such a channel can send to Mothtrap.
+     */
+    public static function setupLogger(Container $app): SdkLogger
+    {
+        return SdkLogger::withoutClient(null, self::basePath($app) ?? '');
+    }
+
+    private static function basePath(Container $app): ?string
+    {
+        return $app instanceof Application ? $app->basePath() : null;
     }
 
     /**
@@ -65,11 +81,16 @@ final class ClientFactory
             'mode' => $config['mode'] ?? 'auto',
             'timeout' => $config['timeout'] ?? 2.0,
             'connect_timeout' => $config['connect_timeout'] ?? 1.0,
-            'project_root' => $app instanceof \Illuminate\Contracts\Foundation\Application ? $app->basePath() : null,
+            'outage_pause' => $config['outage_pause'] ?? 60,
+            'max_buffer_items' => $config['max_buffer_items'] ?? 500,
+            'max_buffer_bytes' => $config['max_buffer_bytes'] ?? 5 * 1024 * 1024,
+            'project_root' => self::basePath($app),
             'register_error_handlers' => false,
             'collect_request' => false,
             'before_send' => self::callable($app, $config['before_send'] ?? null),
-            'state_store' => new CacheStateStore($app, is_string($config['cache_store'] ?? null) ? $config['cache_store'] : null),
+            // null is the default store of the core: private files in the
+            // temporary folder, which all the processes of the server share.
+            'state_store' => is_string($config['cache_store'] ?? null) && $config['cache_store'] !== '' ? new CacheStateStore($app, $config['cache_store']) : null,
             'sdk' => [
                 'name' => self::SDK_NAME,
                 'version' => self::VERSION,

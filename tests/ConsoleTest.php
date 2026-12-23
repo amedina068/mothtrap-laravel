@@ -49,6 +49,21 @@ final class ConsoleTest extends TestCase
         self::assertArrayNotHasKey('request', $event);
     }
 
+    public function test_a_command_inside_a_command_does_not_send(): void
+    {
+        Artisan::command('contract:outer', function (): int {
+            \Mothtrap\Laravel\Facades\Mothtrap::captureMessage('Before the inner command');
+            Artisan::call('contract:pass');
+            $this->line((string) count(app(\Mothtrap\Transport\TransportInterface::class)->batches));
+
+            return 0;
+        });
+        $this->artisan('contract:outer')->expectsOutput('0')->assertExitCode(0)->run();
+
+        self::assertCount(1, $this->transport->batches);
+        self::assertCount(2, $this->transport->events());
+    }
+
     public function test_a_finished_command_sends_its_events(): void
     {
         Artisan::call('contract:pass');

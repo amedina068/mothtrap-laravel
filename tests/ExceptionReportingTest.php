@@ -72,7 +72,7 @@ final class ExceptionReportingTest extends TestCase
         $this->postJson('/checkout', ['email' => 'ana@example.com', 'password' => 'hunter2'])->assertStatus(500);
         $event = $this->onlyEvent();
 
-        self::assertSame(['email' => 'ana@example.com', 'password' => '[Filtered]'], $event['request']['body']);
+        self::assertSame(['email' => '[Filtered]', 'password' => '[Filtered]'], $event['request']['body']);
     }
 
     public function test_dont_report_applies_before_the_sdk(): void

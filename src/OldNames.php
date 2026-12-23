@@ -26,21 +26,19 @@ final class OldNames
         'SEND_USER_NAME', 'SEND_USER_IP', 'REQUEST_BODY', 'MODE', 'CACHE_STORE',
     ];
 
-    public static function apply(Repository $config, ?SdkLogger $logger = null): void
+    public static function apply(Repository $config, SdkLogger $logger): void
     {
-        $logger ??= new SdkLogger();
-
         $old = $config->get('rustybar');
         if (is_array($old)) {
             if (! is_array($config->get('mothtrap'))) {
                 $config->set('mothtrap', $old);
             }
-            $logger->error('config/rustybar.php is deprecated. Rename it to config/mothtrap.php, or run php artisan vendor:publish --tag=mothtrap-config. Version 1.0.0 stops reading the old file.');
+            $logger->setup('config/rustybar.php is deprecated. Rename it to config/mothtrap.php, or run php artisan vendor:publish --tag=mothtrap-config. Version 1.0.0 stops reading the old file.');
         }
 
         $names = self::oldEnvNames();
         if ($names !== []) {
-            $logger->error(sprintf(
+            $logger->setup(sprintf(
                 'The env names %s are deprecated. Rename them to %s. Version 1.0.0 stops reading the old names.',
                 implode(', ', $names),
                 implode(', ', array_map(static fn(string $name): string => 'MOTHTRAP_' . substr($name, strlen('RUSTYBAR_')), $names)),

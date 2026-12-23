@@ -27,7 +27,11 @@ final class BreadcrumbIntegration
     /**
      * @param  array<mixed>  $config  The breadcrumbs key of config/mothtrap.php.
      */
-    public function __construct(private readonly Client $client, private readonly array $config) {}
+    public function __construct(
+        private readonly Client $client,
+        private readonly SendGate $gate,
+        private readonly array $config,
+    ) {}
 
     private function on(string $name, bool $default): bool
     {
@@ -37,7 +41,7 @@ final class BreadcrumbIntegration
     public function register(Dispatcher $events): void
     {
         if ($this->on('logs', true)) {
-            $events->listen(MessageLogged::class, function (MessageLogged $event): void {
+            $events->listen(MessageLogged::class, $this->gate->listener(function (MessageLogged $event): void {
                 $data = [];
                 $exception = null;
                 foreach ($event->context as $key => $value) {
@@ -49,20 +53,30 @@ final class BreadcrumbIntegration
                 }
                 if ($exception instanceof Throwable) {
                     $data['exception'] = $exception::class;
+                } elseif ($exception !== null) {
+                    $data['exception'] = SqlText::cut($exception);
                 }
-                $this->client->addBreadcrumb($event->message, 'log', 'default', Level::fromLogLevel($event->level), $data);
-            });
+                $this->client->addBreadcrumb(SqlText::cutMessage($event->message), 'log', 'default', Level::fromLogLevel($event->level), $data);
+            }));
         }
 
         if ($this->on('cache', true)) {
-            $events->listen(CacheHit::class, fn(CacheHit $event) => $this->cache('hit', $event->key));
-            $events->listen(CacheMissed::class, fn(CacheMissed $event) => $this->cache('missed', $event->key));
-            $events->listen(KeyWritten::class, fn(KeyWritten $event) => $this->cache('written', $event->key));
-            $events->listen(KeyForgotten::class, fn(KeyForgotten $event) => $this->cache('forgotten', $event->key));
+            $events->listen(CacheHit::class, $this->gate->listener(function (CacheHit $event): void {
+                $this->cache('hit', $event->key);
+            }));
+            $events->listen(CacheMissed::class, $this->gate->listener(function (CacheMissed $event): void {
+                $this->cache('missed', $event->key);
+            }));
+            $events->listen(KeyWritten::class, $this->gate->listener(function (KeyWritten $event): void {
+                $this->cache('written', $event->key);
+            }));
+            $events->listen(KeyForgotten::class, $this->gate->listener(function (KeyForgotten $event): void {
+                $this->cache('forgotten', $event->key);
+            }));
         }
 
         if ($this->on('http_client', true)) {
-            $events->listen(ResponseReceived::class, function (ResponseReceived $event): void {
+            $events->listen(ResponseReceived::class, $this->gate->listener(function (ResponseReceived $event): void {
                 $status = $event->response->status();
                 $this->client->addBreadcrumb(
                     '',
@@ -71,8 +85,8 @@ final class BreadcrumbIntegration
                     $status >= 500 ? Level::Error : ($status >= 400 ? Level::Warning : Level::Info),
                     ['method' => $event->request->method(), 'url' => $event->request->url(), 'status_code' => $status],
                 );
-            });
-            $events->listen(ConnectionFailed::class, function (ConnectionFailed $event): void {
+            }));
+            $events->listen(ConnectionFailed::class, $this->gate->listener(function (ConnectionFailed $event): void {
                 $this->client->addBreadcrumb(
                     'Connection failed',
                     'http.client',
@@ -80,33 +94,37 @@ final class BreadcrumbIntegration
                     Level::Error,
                     ['method' => $event->request->method(), 'url' => $event->request->url()],
                 );
-            });
+            }));
         }
 
         if ($this->on('routes', true)) {
-            $events->listen(RouteMatched::class, function (RouteMatched $event): void {
+            $events->listen(RouteMatched::class, $this->gate->listener(function (RouteMatched $event): void {
                 $this->client->addBreadcrumb(
                     EventContext::transaction($event->request, $event->route),
                     'route',
                     'navigation',
                 );
-            });
+            }));
         }
 
         if ($this->on('queries', false)) {
             $bindings = $this->on('query_bindings', false);
-            $events->listen(QueryExecuted::class, function (QueryExecuted $event) use ($bindings): void {
+            $events->listen(QueryExecuted::class, $this->gate->listener(function (QueryExecuted $event) use ($bindings): void {
                 $data = ['connection' => $event->connectionName, 'time_ms' => $event->time];
                 if ($bindings) {
                     $data['bindings'] = $event->bindings;
                 }
                 $this->client->addBreadcrumb($event->sql, 'db.sql.query', 'query', Level::Info, $data);
-            });
+            }));
         }
     }
 
     private function cache(string $action, string $key): void
     {
-        $this->client->addBreadcrumb(sprintf('Cache %s: %s', $action, $key), 'cache', 'default', Level::Debug);
+        // The keys of CacheStateStore say nothing about the app.
+        if (str_starts_with($key, 'mothtrap.')) {
+            return;
+        }
+        $this->client->addBreadcrumb(sprintf('Cache %s: %s', $action, CacheKey::clean($key)), 'cache', 'default', Level::Debug);
     }
 }

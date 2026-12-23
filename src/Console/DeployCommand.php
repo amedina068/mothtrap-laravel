@@ -12,21 +12,32 @@ use Mothtrap\Deploy;
 use Mothtrap\GitInfo;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Options;
+use Mothtrap\Transport\HttpTransport;
 use Mothtrap\Transport\MemoryStateStore;
+use Mothtrap\Transport\SendResult;
 
 /**
- * Sends one deploy item (protocol 1.2) and prints a one-line result. A deploy
- * script runs it after the new release is live.
+ * Sends one deploy item (protocol 1.2) and prints the result. A deploy script
+ * runs it after the new release is live.
+ *
+ * The exit code is 1 for a mistake that a person must correct, which the
+ * command finds with no request. When the server does not answer or refuses
+ * the deploy, the exit code is 0, because the release of the app is good. The
+ * option --strict gives exit code 1 for these cases too.
  */
 final class DeployCommand extends Command
 {
+    /** The refusals of the SDK itself. A person must correct the setup. */
+    private const SETUP_CODES = ['browser_key', 'missing_url_or_key', 'malformed_key', 'invalid_url', 'sdk_disabled'];
+
     protected $signature = 'mothtrap:deploy
         {--environment= : The environment. The default is the configured environment, else APP_ENV.}
         {--release= : The release. The default is the configured release (MOTHTRAP_RELEASE, else the commit of .git/HEAD).}
         {--commit= : The commit SHA. The default is MOTHTRAP_COMMIT, else the commit of .git/HEAD.}
         {--repository= : The repository as owner/name. The default is MOTHTRAP_REPOSITORY, else the origin URL of .git/config.}
         {--name= : A label for people, for example "forge #123".}
-        {--url= : The page of the deploy in the deploy tool.}';
+        {--url= : The page of the deploy in the deploy tool.}
+        {--strict : Exit with code 1 when the server does not answer or refuses the deploy.}';
 
     protected $description = 'Send a deploy to Mothtrap';
 
@@ -86,17 +97,26 @@ final class DeployCommand extends Command
         }
 
         $options = ClientFactory::options($this->laravel, $mothtrap);
-        // A fresh state: an earlier refusal of the app client does not stop
-        // the deploy. A deploy is a CLI action, so it uses the worker retries.
+        // A fresh state: an outage pause or an earlier refusal of the app
+        // client does not stop the deploy.
         $options['state_store'] = new MemoryStateStore();
-        $options['mode'] = 'worker';
         $options['logger'] = static function (): void {};
         $result = (new Client(new Options($options)))->deploy($deploy);
 
         if (! $result->ok()) {
             $this->error('The deploy failed. ' . $result->message);
+            if ($result->send === null && in_array($result->code, self::SETUP_CODES, true)) {
+                return self::FAILURE;
+            }
+            if ($result->send !== null) {
+                $this->line(self::answer($result->send));
+            }
+            if ($this->option('strict')) {
+                return self::FAILURE;
+            }
+            $this->line('The exit code is 0, so the deploy script continues. Use --strict to stop it.');
 
-            return self::FAILURE;
+            return self::SUCCESS;
         }
 
         $this->info(sprintf(
@@ -107,8 +127,21 @@ final class DeployCommand extends Command
                 ? 'with no commit'
                 : 'commit ' . substr($deploy->commit, 0, 7) . ($deploy->repository !== null ? ' of ' . $deploy->repository : ''),
         ));
+        if ($result->send !== null) {
+            $this->line(self::answer($result->send));
+            if ($result->send->seconds > HttpTransport::SLOW_SECONDS) {
+                $this->warn(sprintf('The server is slow. When a send needs more than %d second, the app stops its sends for a short time and drops the events.', HttpTransport::SLOW_SECONDS));
+            }
+        }
 
         return self::SUCCESS;
+    }
+
+    private static function answer(SendResult $result): string
+    {
+        return $result->status === null
+            ? sprintf('The server gave no answer in %.2f seconds.', $result->seconds)
+            : sprintf('The server answered %d in %.2f seconds.', $result->status, $result->seconds);
     }
 
     private function stringOption(string $name): ?string

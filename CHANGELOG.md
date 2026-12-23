@@ -4,6 +4,42 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.5, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.
+
+### Breaking changes
+
+- The package requires `mothtrap/mothtrap-php` `^0.5.0`. Its CHANGELOG lists its own breaking changes. The package never retries, one send takes 2 seconds at most, and a failed or slow send starts an outage pause of 60 seconds that drops the events.
+- With no `cache_store`, the package keeps its state in private files, and not in the default cache store. Before, a Redis server that did not answer added 60 seconds to a request with an event. To share the state between several servers, set `MOTHTRAP_CACHE_STORE`.
+- `mothtrap:deploy` exits with code 0 when the server does not answer or refuses the deploy. It still exits with code 1 for a setup that a person must correct. The new option `--strict` gives code 1 in all these cases.
+- A job that calls `$this->fail()`, and a job that reaches its timeout, now make an event. Before, the package did not see them.
+- The package never loads the user. Before, it could make a query while it handled an error. When the app did not load the user, the event has only the id of the session, and the package does not call the resolver of `resolveUserUsing()`.
+- `EventContext::withoutSql()` is removed. The constructors of the classes in `Mothtrap\Laravel\Integrations` have new arguments.
+
+### Added
+
+- The configuration keys `mode` (`MOTHTRAP_MODE`), `outage_pause`, `max_buffer_items` and `max_buffer_bytes`.
+- `mothtrap:test` and `mothtrap:deploy` print the time of the answer, and warn when it is more than 1 second.
+
+### Fixed
+
+- The package sends after a queue job, never inside it. The queue removed the job, and the job timeout does not run. Before, a job with 120 warnings and a slow server reached its timeout, the worker stopped, and the job failed.
+- Under Octane, the package sends after the response. Before, each 50 events made the user wait.
+- After `exit()` or `dd()` under PHP-FPM, the user gets the response before the package sends.
+- `mothtrap:test` ignores an outage pause and an earlier refusal of the key.
+- An error in an event listener of the package goes to the PHP error log. Before, it could make a job fail.
+- The package works with `Model::shouldBeStrict()`. It reads only the attributes that the query loaded.
+- The breadcrumb of a cache key has no session id, no IP address and no hash.
+- The package removes the SQL from each exception message, log record, context and breadcrumb. Before, it did so only for a `QueryException`.
+- A log context with a text under the key `exception` keeps the text.
+- A command that another command calls does not send before the first command ends.
+- A setup problem makes one line in an hour in the PHP error log of a web server. Before, each request wrote it.
+- The README gives an example with `MemoryTransport` that works. Before, the example had no effect, because the package makes its client before the test starts.
+
+### Changed
+
+- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.2`. The drivers `laravel-11`, `laravel-12` and `laravel-13` have the capabilities `app_path`, `outage_pause` and `shared_pause`, and pass 37 scenarios each. Before, they passed 22.
+- The branch alias of `main` is `0.5.x-dev`.
+
 ## [0.4.0] - 2026-12-22
 
 ### Changed

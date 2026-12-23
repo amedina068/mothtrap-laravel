@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Tests;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 
 final class BreadcrumbsTest extends TestCase
@@ -55,6 +56,32 @@ final class BreadcrumbsTest extends TestCase
             ['Cache written: cart:7', 'Cache hit: cart:7', 'Cache missed: cart:8', 'Cache forgotten: cart:7'],
             array_column($this->crumbs(), 'message'),
         );
+    }
+
+    public function test_a_cache_key_has_no_session_id_and_no_ip_address(): void
+    {
+        $session = Str::random(40);
+        foreach ([$session, 'laravel_cache_' . $session, 'login:203.0.113.9', 'login|2001:db8::7|web', md5('203.0.113.9') . ':timer', sha1('203.0.113.9'), hash('sha256', '203.0.113.9')] as $key) {
+            Cache::get($key);
+        }
+        foreach (['cart:7', 'page.1.2.3', 'users/12/orders:2026-12-23', 'App\\Models\\VeryLongNameOfAModelWithNoDigitsAtAll', 'at 12:30:45'] as $key) {
+            Cache::get($key);
+        }
+
+        self::assertSame([
+            'Cache missed: [Filtered]',
+            'Cache missed: laravel_cache_[Filtered]',
+            'Cache missed: login:[Filtered]',
+            'Cache missed: login|[Filtered]|web',
+            'Cache missed: [Filtered]:timer',
+            'Cache missed: [Filtered]',
+            'Cache missed: [Filtered]',
+            'Cache missed: cart:7',
+            'Cache missed: page.1.2.3',
+            'Cache missed: users/12/orders:2026-12-23',
+            'Cache missed: App\\Models\\VeryLongNameOfAModelWithNoDigitsAtAll',
+            'Cache missed: at 12:30:45',
+        ], array_column($this->crumbs(), 'message'));
     }
 
     #[DefineEnvironment('cacheOff')]

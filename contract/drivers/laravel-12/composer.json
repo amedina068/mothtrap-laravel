@@ -7,14 +7,14 @@
         "php": "^8.2",
         "laravel/framework": "12.*",
         "orchestra/testbench": "10.*",
-        "mothtrap/mothtrap-laravel": "0.4.x-dev",
-        "mothtrap/mothtrap-php": "^0.4.0"
+        "mothtrap/mothtrap-laravel": "0.5.x-dev",
+        "mothtrap/mothtrap-php": "^0.5.0"
     },
     "repositories": [
         {
             "type": "path",
             "url": "../../..",
-            "options": {"symlink": true, "versions": {"mothtrap/mothtrap-laravel": "0.4.x-dev"}}
+            "options": {"symlink": true, "versions": {"mothtrap/mothtrap-laravel": "0.5.x-dev"}}
         }
     ],
     "config": {

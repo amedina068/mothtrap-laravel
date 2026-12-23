@@ -53,7 +53,11 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         $level = Level::fromLogLevel($record->level->getName());
         $context = $record->context;
         $exception = $context['exception'] ?? null;
-        unset($context['exception']);
+        // Some apps log a text under this key. Only an exception object
+        // becomes the exception of the event.
+        if ($exception instanceof Throwable) {
+            unset($context['exception']);
+        }
 
         $fields = ['logger' => $this->channel];
         $extra = array_merge($record->extra, $context);

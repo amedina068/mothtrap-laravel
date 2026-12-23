@@ -9,6 +9,7 @@ use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Level;
 use Mothtrap\Options;
+use Mothtrap\Transport\HttpTransport;
 use Mothtrap\Transport\MemoryStateStore;
 use Mothtrap\Transport\SendResult;
 
@@ -41,8 +42,8 @@ final class TestCommand extends Command
 
         $logged = [];
         $options = ClientFactory::options($this->laravel, $config);
-        // A fresh state: the test sends also when an earlier refusal turned
-        // off the app client. One request, with no retry.
+        // A fresh state: the test sends also in an outage pause of the app,
+        // and also when an earlier refusal turned off the app client.
         $options['state_store'] = new MemoryStateStore();
         $options['mode'] = 'request';
         $options['sample_rate'] = 1.0;
@@ -76,13 +77,17 @@ final class TestCommand extends Command
         }
 
         if ($result->status === null) {
-            $this->error('The request did not reach the server: ' . (string) $result->message);
+            $this->error(sprintf('The server gave no answer in %.2f seconds: %s', $result->seconds, (string) $result->message));
             $this->line('Make sure that MOTHTRAP_URL is correct and that this server can reach it.');
+            $this->line('The app keeps working. It drops its events until the server answers again.');
 
             return self::FAILURE;
         }
 
-        $this->line(sprintf('The server answered %d.', $result->status));
+        $this->line(sprintf('The server answered %d in %.2f seconds.', $result->status, $result->seconds));
+        if ($result->seconds > HttpTransport::SLOW_SECONDS) {
+            $this->warn(sprintf('The server is slow. When a send needs more than %d second, the app stops its sends for a short time and drops the events.', HttpTransport::SLOW_SECONDS));
+        }
         if ($result->ok()) {
             $this->info(sprintf('The server accepted %d of %d items.', $result->accepted(), count($result->ids)));
             $this->line('Exception event id: ' . (string) $exceptionId);

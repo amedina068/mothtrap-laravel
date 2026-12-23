@@ -13,12 +13,16 @@ use Mothtrap\Level;
 
 /**
  * Adds contexts.command and the command name as the transaction, and sends
- * the failure of a scheduled task.
+ * the failure of a scheduled task. The package sends when the first command
+ * of the process ends, not when a command that another command calls ends.
  */
 final class ConsoleIntegration
 {
+    private int $running = 0;
+
     public function __construct(
         private readonly Client $client,
+        private readonly SendGate $gate,
         private readonly bool $breadcrumbs = true,
     ) {}
 
@@ -26,7 +30,8 @@ final class ConsoleIntegration
     {
         $this->client->addIntegration('console');
 
-        $events->listen(CommandStarting::class, function (CommandStarting $event): void {
+        $events->listen(CommandStarting::class, $this->gate->listener(function (CommandStarting $event): void {
+            $this->running++;
             if ($event->command === '') {
                 return;
             }
@@ -36,9 +41,10 @@ final class ConsoleIntegration
             if ($this->breadcrumbs) {
                 $this->client->addBreadcrumb('Starting ' . $event->command, 'console.command');
             }
-        });
+        }));
 
-        $events->listen(CommandFinished::class, function (CommandFinished $event): void {
+        $events->listen(CommandFinished::class, $this->gate->listener(function (CommandFinished $event): void {
+            $this->running = max(0, $this->running - 1);
             if ($event->command === '') {
                 return;
             }
@@ -51,10 +57,12 @@ final class ConsoleIntegration
                     $event->exitCode === 0 ? Level::Info : Level::Error,
                 );
             }
-            $this->client->flush();
-        });
+            if ($this->running === 0) {
+                $this->gate->flush();
+            }
+        }));
 
-        $events->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
+        $events->listen(ScheduledTaskFailed::class, $this->gate->listener(function (ScheduledTaskFailed $event): void {
             $task = $event->task;
             $name = $task->command ?? $task->description ?? 'scheduled task';
             $this->client->withScope(function (\Mothtrap\Scope $scope) use ($event, $task, $name): void {
@@ -62,6 +70,6 @@ final class ConsoleIntegration
                     ->setContext('schedule', ['command' => $task->command, 'description' => $task->description, 'expression' => $task->expression]);
                 $this->client->captureException($event->exception, ['type' => 'laravel.schedule', 'handled' => false]);
             });
-        });
+        }));
     }
 }

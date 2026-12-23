@@ -56,6 +56,17 @@ final class LogChannelTest extends TestCase
         self::assertSame(['row' => 7], $event['extra']);
     }
 
+    public function test_a_text_under_the_key_exception_stays(): void
+    {
+        Log::warning('Import failed', ['exception' => 'bad row 7']);
+        Log::warning('Next');
+        [$event, $next] = $this->sentEvents();
+
+        self::assertSame('Import failed', $event['message']['formatted']);
+        self::assertSame(['exception' => 'bad row 7'], $event['extra']);
+        self::assertSame(['exception' => 'bad row 7'], $next['breadcrumbs'][0]['data']);
+    }
+
     public function test_an_exception_that_the_handler_reported_and_laravel_logged_makes_one_event(): void
     {
         // report() sends through the reportable hook, then Laravel logs the

@@ -32,7 +32,8 @@ final class TestCommandTest extends TestCase
     public function test_it_sends_a_test_exception_and_a_test_message(): void
     {
         $this->artisan('mothtrap:test')
-            ->expectsOutputToContain('The server answered 202.')
+            ->expectsOutputToContain('The server answered 202 in ')
+            ->doesntExpectOutputToContain('The server is slow.')
             ->expectsOutputToContain('The server accepted 2 of 2 items.')
             ->expectsOutputToContain('Exception event id: ')
             ->assertExitCode(0);
@@ -68,5 +69,43 @@ final class TestCommandTest extends TestCase
             ->expectsOutputToContain('The server refused the test with 403 key_disabled.')
             ->expectsOutputToContain('Turn the key on in the Keys page, or use another key.')
             ->assertExitCode(1);
+    }
+
+    #[DefineEnvironment('referenceServer')]
+    public function test_it_ignores_the_outage_pause_of_the_app(): void
+    {
+        $this->client()->state()->startPause();
+        self::assertTrue($this->client()->state()->isPaused());
+
+        $this->artisan('mothtrap:test')->assertExitCode(0);
+
+        self::assertCount(2, ReferenceServer::events());
+        $this->client()->state()->endPause();
+    }
+
+    #[DefineEnvironment('referenceServer')]
+    public function test_it_warns_when_the_answer_needs_more_than_one_second(): void
+    {
+        ReferenceServer::faults([['status' => 202, 'delayMs' => 1200]]);
+
+        $this->artisan('mothtrap:test')
+            ->expectsOutputToContain('The server answered 202 in 1.')
+            ->expectsOutputToContain('The server is slow. When a send needs more than 1 second')
+            ->assertExitCode(0);
+    }
+
+    protected function noServer($app): void
+    {
+        $this->override($app, ['mothtrap.url' => 'http://127.0.0.1:1'], true);
+    }
+
+    #[DefineEnvironment('noServer')]
+    public function test_no_answer_prints_the_time_and_what_the_app_does(): void
+    {
+        $this->artisan('mothtrap:test')
+            ->expectsOutputToContain('The server gave no answer in ')
+            ->expectsOutputToContain('The app keeps working. It drops its events until the server answers again.')
+            ->assertExitCode(1);
+        self::assertFalse($this->client()->state()->isPaused(), 'The test of a person does not pause the app.');
     }
 }

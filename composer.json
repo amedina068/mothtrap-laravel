@@ -20,10 +20,11 @@
         "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "monolog/monolog": "^3.0",
-        "mothtrap/mothtrap-php": "^0.4.0"
+        "mothtrap/mothtrap-php": "^0.5.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.4",
+        "laravel/octane": "^2.3",
         "laravel/pint": "^1.18",
         "opis/json-schema": "^2.4",
         "opis/string": "^2.1",
@@ -52,7 +53,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.4.x-dev"
+            "dev-main": "0.5.x-dev"
         },
         "laravel": {
             "providers": [
