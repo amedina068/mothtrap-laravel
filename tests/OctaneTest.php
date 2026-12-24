@@ -98,6 +98,7 @@ final class OctaneTest extends TestCase
             return 'ok';
         });
         Route::get('/circuit-open', fn() => throw new LogicException('circuit open', 0, $this->kept));
+        Route::get('/same-failure', fn() => throw $this->kept);
         Route::get('/job-in-scope', static function (): string {
             ScriptedJob::$scripts['warns'] = static fn() => Log::warning('in the job');
             Mothtrap::withScope(static function (Scope $scope): void {
@@ -202,16 +203,17 @@ final class OctaneTest extends TestCase
 
     public function test_an_exception_that_the_app_keeps_gives_no_data_to_the_next_request(): void
     {
-        $this->worker(Request::create('/kept-failure'), Request::create('/circuit-open'))->run();
+        $this->worker(Request::create('/kept-failure'), Request::create('/circuit-open'), Request::create('/same-failure'))->run();
         $events = $this->probe->events();
 
-        self::assertCount(1, $events);
         self::assertSame(['LogicException', 'RuntimeException'], array_column($events[0]['exceptions'], 'type'));
-        self::assertSame('GET /circuit-open', $events[0]['transaction']);
-        self::assertArrayNotHasKey('user', $events[0]);
-        self::assertArrayNotHasKey('tags', $events[0]);
-        self::assertArrayNotHasKey('job', $events[0]['contexts']);
-        self::assertStringNotContainsString(ScriptedJob::class, (string) json_encode(array_column($events[0]['breadcrumbs'] ?? [], 'message')));
+        self::assertSame(['GET /circuit-open', 'GET /same-failure'], array_column($events, 'transaction'));
+        foreach ($events as $event) {
+            self::assertArrayNotHasKey('user', $event);
+            self::assertArrayNotHasKey('tags', $event);
+            self::assertArrayNotHasKey('job', $event['contexts']);
+            self::assertStringNotContainsString('ScriptedJob', implode(' ', array_column($event['breadcrumbs'] ?? [], 'message')));
+        }
     }
 
     public function test_an_exception_that_a_late_listener_reports_still_has_the_data_of_its_job(): void

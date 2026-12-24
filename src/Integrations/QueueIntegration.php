@@ -33,8 +33,9 @@ use Throwable;
  * exception handler, which reports the exception after the JobFailed event,
  * still sees the job data. A sync job that throws gives control back to the
  * code that started it, and that code can catch the exception and continue. So
- * its scope and its hold of the send end. FailureScopes keeps the scope of each
- * job that threw, for the event of the exception.
+ * its scope and its hold of the send end. Its breadcrumbs go to the scope of
+ * that code, and FailureScopes keeps its other data for the event of the
+ * exception.
  */
 final class QueueIntegration
 {
@@ -82,15 +83,10 @@ final class QueueIntegration
             if ($index === null) {
                 return;
             }
-            $scope = $this->jobs[$index]['scope'];
             $this->jobs[$index]['thrown'] = $event->exception;
-            $this->failures->keep($event->exception, $scope);
-            if (! $event->job instanceof SyncJob) {
-                return;
-            }
             // Laravel then calls the failed() method of the job and fires
             // JobFailed. It does not when the job already failed or is deleted.
-            if ($event->job->hasFailed() || $event->job->isDeleted()) {
+            if ($event->job instanceof SyncJob && ($event->job->hasFailed() || $event->job->isDeleted())) {
                 $this->endJobsFrom($index);
             }
         }));
@@ -101,22 +97,14 @@ final class QueueIntegration
             }
         }));
         $events->listen(Looping::class, $this->gate->listener(function (): void {
-            $this->startOver();
+            $this->endAllJobs();
+            $this->failures->forget();
             $this->gate->flush();
         }));
         $events->listen(WorkerStopping::class, $this->gate->listener(function (): void {
             $this->endAllJobs();
             $this->gate->flush();
         }));
-    }
-
-    /**
-     * The next request or job must not have the data of the work before it.
-     */
-    public function startOver(): void
-    {
-        $this->endAllJobs();
-        $this->failures->forget();
     }
 
     public function endAllJobs(): void
@@ -176,10 +164,14 @@ final class QueueIntegration
                 $this->captureFailure($job['failure']);
             }
         } finally {
-            if ($job['thrown'] !== null) {
-                $this->failures->end($job['thrown'], $this->client->popScope(...));
-            } else {
-                $this->client->popScope();
+            // After Mothtrap::reset() in the job, the scope is another one.
+            $open = $this->client->getScope() === $job['scope'];
+            $this->client->popScope();
+            if ($job['thrown'] !== null && $job['job'] instanceof SyncJob) {
+                $this->failures->keep($job['thrown'], $job['scope']);
+                foreach ($open ? $job['scope']->getBreadcrumbs() : [] as $breadcrumb) {
+                    $this->client->getScope()->addBreadcrumb($breadcrumb);
+                }
             }
             $this->gate->open();
         }

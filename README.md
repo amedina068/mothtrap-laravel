@@ -168,7 +168,7 @@ Add a step after the deploy step. Use the same release as the app:
 |---|---|
 | The exception handler | The package adds a `reportable` callback. Laravel applies `dontReport`, `report()` and the throttle rules before the SDK sees the exception. |
 | The `mothtrap` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
-| Queue jobs | A job that throws, a job that calls `$this->fail()`, and a job that reaches its timeout. The event has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. If your code catches the exception of `dispatchSync()`, only the event of that exception has the data of the job. |
+| Queue jobs | A job that throws, a job that calls `$this->fail()`, and a job that reaches its timeout. The event has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. If your code catches the exception of `dispatchSync()`, only the event of that exception has the data of the job. If you put it into a new exception, that event has the data of your code. The later events have the breadcrumbs of the job. |
 | Console commands | A failed command has `contexts.command` and the command name as the transaction. The exception of a failed scheduled task has `contexts.schedule`. Laravel applies `dontReport` and the throttle rules to it too. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
@@ -189,6 +189,8 @@ Log::warning('Order refused', ['order' => $dto->toArray()]);
 The section [Objects in the data](https://github.com/amedina068/mothtrap-php#objects-in-the-data) of the README of `mothtrap-php` has all the types.
 
 Under Octane, each request, task and tick starts with `Client::reset()`: the base scope, with no data and no pushed scope.
+
+In your own daemon, or in the message handlers of Laravel Reverb, call `Mothtrap::reset()` at the start of each message. Without it, an event can have the data of an earlier message.
 
 ## When the package sends
 

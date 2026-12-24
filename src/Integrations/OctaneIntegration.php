@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Contracts\Events\Dispatcher;
-use Mothtrap\Client;
+use Mothtrap\Laravel\MothtrapManager;
 
 /**
  * Octane keeps the app between requests. Each request, task and tick starts
@@ -22,7 +22,7 @@ final class OctaneIntegration
      * @param  bool  $ticks  True when Octane sends a tick to the task workers each second (octane.tick).
      */
     public function __construct(
-        private readonly Client $client,
+        private readonly MothtrapManager $manager,
         private readonly SendGate $gate,
         private readonly QueueIntegration $queue,
         private readonly bool $ticks = true,
@@ -32,9 +32,8 @@ final class OctaneIntegration
     {
         foreach (['RequestReceived', 'TaskReceived', 'TickReceived'] as $name) {
             $events->listen(self::EVENTS . $name, $this->gate->listener(function () use ($name): void {
-                $this->queue->startOver();
-                $this->gate->openAll();
-                $this->client->reset();
+                $this->end();
+                $this->manager->reset();
                 $this->inTask = $name === 'TaskReceived';
                 $this->gate->close();
             }));
@@ -62,10 +61,6 @@ final class OctaneIntegration
         }));
     }
 
-    /**
-     * The listener of Octane that reports the exception of a request can run
-     * after this one. So the failures stay until the next start.
-     */
     private function end(): void
     {
         $this->queue->endAllJobs();

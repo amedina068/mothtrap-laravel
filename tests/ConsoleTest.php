@@ -139,6 +139,38 @@ final class ConsoleTest extends TestCase
         self::assertSame(ScriptedJob::class, $event['contexts']['job']['name']);
     }
 
+    public function test_a_task_that_wraps_the_exception_of_an_earlier_task_has_no_data_of_that_task(): void
+    {
+        $kept = null;
+        ScriptedJob::$scripts['fails'] = static function (): never {
+            Mothtrap::getScope()->setUser(['id' => 42]);
+            throw new RuntimeException('the first task');
+        };
+        $schedule = $this->app->make(Schedule::class);
+        $schedule->call(static function () use (&$kept): void {
+            try {
+                ScriptedJob::dispatchSync('fails');
+            } catch (RuntimeException $caught) {
+                $kept = $caught;
+                throw $caught;
+            }
+        })->name('first')->everyMinute();
+        $schedule->call(static function () use (&$kept): void {
+            report(new LogicException('the second task', 0, $kept));
+        })->name('second')->everyMinute();
+        $this->artisan('schedule:run')->run();
+        ScriptedJob::reset();
+        [$first, $second] = $this->sentEvents();
+
+        self::assertSame('first', $first['contexts']['schedule']['description']);
+        self::assertSame(['id' => 42], $first['user']);
+        self::assertSame('schedule:run', $second['transaction']);
+        self::assertArrayNotHasKey('schedule', $second['contexts']);
+        self::assertArrayNotHasKey('job', $second['contexts']);
+        self::assertArrayNotHasKey('user', $second);
+        self::assertCount(2, $second['exceptions']);
+    }
+
     public function test_the_report_rules_of_the_app_apply_to_a_scheduled_task(): void
     {
         $this->handler()->ignore(LogicException::class);

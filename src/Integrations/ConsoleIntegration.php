@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Integrations;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
@@ -69,6 +70,10 @@ final class ConsoleIntegration
             if ($this->running === 0 && $this->app->runningInConsole()) {
                 $this->gate->flush();
             }
+        }));
+
+        $events->listen(ScheduledTaskStarting::class, $this->gate->listener(function (): void {
+            $this->failures->forget();
         }));
 
         // Laravel gives the exception to the exception handler right after this

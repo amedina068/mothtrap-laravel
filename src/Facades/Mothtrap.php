@@ -15,6 +15,7 @@ use Mothtrap\Laravel\MothtrapManager;
  * @method static void configureScope(callable $callback)
  * @method static mixed withScope(callable $callback)
  * @method static \Mothtrap\Scope getScope()
+ * @method static void reset()
  * @method static list<\Mothtrap\Transport\SendResult> flush()
  * @method static ?string lastEventId()
  * @method static void resolveUserUsing(callable $resolver)
