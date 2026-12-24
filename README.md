@@ -44,7 +44,7 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    ],
    ```
 
-   Then add the channel to the stack in `.env`. The `stack` channel of a new Laravel app reads this variable:
+   Then add the channel to the stack in the environment of the app. The `stack` channel of a new Laravel app reads this variable:
 
    ```dotenv
    LOG_CHANNEL=stack
@@ -52,6 +52,8 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    ```
 
    If the `stack` channel of your app has a fixed list, add `'mothtrap'` to that list. Keep your other channels, for example `single` or `daily`.
+
+   The file `.env` is not in git. So set `LOG_STACK` on each server too, where the other variables of the app are. Then run `php artisan config:cache` there. Without this step, the server sends exceptions, but no log line.
 
 5. Send a test exception and a test message:
 
@@ -68,6 +70,16 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    The command prints the URL without a user name or a password.
 
    Run the command as the user of PHP-FPM. Another user has its own [send state](#the-send-state), so the command cannot see the pause of the web app.
+
+6. The command does not use the log channel. To test the channel, write one log line on each server:
+
+   ```sh
+   php artisan tinker --execute 'Log::warning("The log channel works on ".gethostname());'
+   ```
+
+   The line must be in the issues of the project. If it is not there, look at `LOG_STACK` on that server, then run `php artisan config:cache`.
+
+7. Stop the events of your tests. If `.env` has the URL and the key, `php artisan test` sends events too. See [Tests of your app](#tests-of-your-app).
 
 To change more settings, publish the config file:
 
@@ -178,13 +190,13 @@ Add a step after the deploy step. Use the same release as the app:
 
 An exception or a log line in `register()` of a service provider also makes an event. The package keeps it until the app starts, and does not load the config or the user earlier. If the app cannot start, the package sends it at the end of the process.
 
-A `QueryException` gives `contexts.database`: the name of the connection and the SQL. Each value in the SQL becomes `?`. An error in a Livewire component gives `contexts.livewire` and the transaction `livewire <component>`, when the request has only one component.
+A `QueryException` gives `contexts.database`: the name of the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, for example with a `\'` in a text or with an unknown database driver, the event has only the connection. An error in a Livewire component gives `contexts.livewire` and the transaction `livewire <component>`, when the request has only one component.
 
-A frame of a compiled Blade view has the path and the line of the Blade file. If the package cannot find the exact line, the frame has no line. `artisan` and `public/index.php` are not frames of your app. To change this, use `in_app_include`.
+A frame of a compiled Blade view has the path and the line of the Blade file. If the package does not know the exact line, the frame has no line, and its source shows the compiled line with a note. This occurs for a component tag on several lines, for the same expression two times in a file, and for some directives of your app.
 
 If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event. The same error in a cron job or a deploy script makes an event.
 
-If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event.
+If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event. `Log::error($exception)` gives a log event with the frames of the exception, and with no paths in its title. The messages of the previous exceptions are in `extra.previous`.
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
@@ -277,6 +289,8 @@ For an Eloquent user, the package reads only the attributes that the query loade
 | `MOTHTRAP_SEND_USER_NAME` | `false` | Sends `user.name` and `user.username`. |
 | `MOTHTRAP_SEND_USER_IP` | `false` | Sends `user.ip_address` from `$request->ip()`, so the trusted proxies of the app apply. |
 
+The package does not send the public properties of an exception. A property can hold a name, a phone number or a bank account, and the scrubber does not know these values. If your exceptions have no such data, set `MOTHTRAP_SEND_EXCEPTION_PROPERTIES=true`. Then the text, the numbers and the booleans in the public properties go out in `contexts.exception`, for example `$orderId`.
+
 To choose the user fields yourself, give a resolver in a service provider:
 
 ```php
@@ -314,10 +328,11 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | `enabled` | `MOTHTRAP_ENABLED` | `true` |
 | `environment` | `MOTHTRAP_ENVIRONMENT` | `APP_ENV` |
 | `release` | `MOTHTRAP_RELEASE` | The commit of `.git/HEAD`, read as a file |
-| `server_name` | `MOTHTRAP_SERVER_NAME` | The host name of the server |
+| `server_name` | `MOTHTRAP_SERVER_NAME` | The host name of the server. `false` sends no name. |
 | `attach_stacktrace` | `MOTHTRAP_ATTACH_STACKTRACE` | `false`. If it is `true`, each log line has the stack of its log call. |
 | `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` |
 | `send_user_email`, `send_user_name`, `send_user_ip` | see above | `false` |
+| `send_exception_properties` | `MOTHTRAP_SEND_EXCEPTION_PROPERTIES` | `false` (see [Users and privacy](#users-and-privacy)) |
 | `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` (`small` is 10 KiB or less, `always` is 64 KiB or less) |
 | `request_headers` | | `[]`, more header names to send |
 | `scrub_fields` | | `[]`, more key words to remove |
@@ -375,7 +390,15 @@ Link-local addresses (`169.254.0.0/16`, `fe80::/10`) need `https://`, because cl
 
 ## Tests of your app
 
-The package makes its client when the app starts. So bind the `MemoryTransport` in `register()` of a service provider, and not in the test:
+If `.env` has the URL and the key, your tests send real events. For example, a test that expects a response 500 makes an issue. Choose one of these two ways. Do not use both, because the second one needs the package to be on.
+
+**Send nothing.** Set the variable in `phpunit.xml`:
+
+```xml
+<env name="MOTHTRAP_ENABLED" value="false"/>
+```
+
+**Read the events in a test.** The package makes its client when the app starts. So bind the `MemoryTransport` in `register()` of a service provider, and not in the test:
 
 ```php
 use Mothtrap\Transport\MemoryTransport;
@@ -402,11 +425,12 @@ $events = $this->app->make(TransportInterface::class)->events();
 $this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 ```
 
-To send nothing from your tests, set the variable in `phpunit.xml`:
+## Upgrade from 0.5
 
-```xml
-<env name="MOTHTRAP_ENABLED" value="false"/>
-```
+1. Install the new version. It also updates `mothtrap/mothtrap-php`.
+2. Expect some new issues one time. PHP warnings and errors in Blade views make a new issue, because their first frame is now correct. Exceptions of an anonymous class, log lines of `Log::error($exception)`, and fatal errors with PHP 8.5 can do the same. The old issues get no more events, so resolve them.
+3. If you have an alert or a filter for the transaction of the update route of Livewire, for example `POST /livewire/update`, change it to `livewire <component>`.
+4. Run `php artisan config:cache`, then restart the workers.
 
 ## Upgrade from 0.4
 
@@ -457,6 +481,8 @@ A server key that starts with `rbs_` stays valid. A new or rotated key starts wi
 
 | Output | Fix |
 |---|---|
+| Exceptions arrive, but no log line | Set `LOG_STACK=single,mothtrap` on that server, then run `php artisan config:cache`. See step 6 of [Install](#install). |
+| Your tests make issues | See [Tests of your app](#tests-of-your-app). |
 | `MOTHTRAP_URL or MOTHTRAP_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
 | `MOTHTRAP_ENABLED is false` | Set `MOTHTRAP_ENABLED=true`, then run `php artisan config:clear`. |
 | `The URL must start with https://` | Use `https://` in `MOTHTRAP_URL`, or an internal host (see [HTTP in Docker](#http-in-docker)). |

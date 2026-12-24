@@ -117,18 +117,27 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
             return;
         }
 
-        // The app logged an exception under another key, or as the message. The
-        // event keeps the message of the app, and it gets the frames.
+        // Log::error($exception) gives the exception as a text with its stack.
+        // The paths in this text make a new issue after each deploy.
+        $text = ExceptionText::read($record->message);
+        if ($text !== null) {
+            if ($text->origin !== null) {
+                ['file' => $file, 'line' => $line, 'trace' => $trace] = $text->origin;
+                $fields['stacktrace'] = ['frames' => $this->client()->eventFactory()->stacktrace()->build($file, $line, $trace)];
+            }
+            if ($text->extra !== []) {
+                $fields['extra'] = $extra + $text->extra;
+            }
+        }
+        // The app logged an exception under another key. The event keeps the
+        // message of the app, and it gets the frames.
         foreach ($context as $value) {
             if ($value instanceof Throwable) {
                 $fields['stacktrace'] = ['frames' => $this->client()->eventFactory()->stacktrace()->fromThrowable($value)];
                 break;
             }
         }
-        // Log::error($exception) gives the exception with its trace as text.
-        // The paths and the lines in it make a new issue after each deploy.
-        $message = strstr($record->message, "\nStack trace:\n#0 ", true);
 
-        $this->client()->captureMessage($message === false ? $record->message : $message, $level, $context, $fields);
+        $this->client()->captureMessage($text === null ? $record->message : $text->message, $level, $context, $fields);
     }
 }

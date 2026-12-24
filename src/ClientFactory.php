@@ -114,8 +114,15 @@ final class ClientFactory
                 'packages' => [['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => self::VERSION]],
             ],
         ];
-        if (is_string($config['server_name'] ?? null) && $config['server_name'] !== '') {
-            $options['server_name'] = $config['server_name'];
+        // null is the host name. false or an empty text sends no name.
+        $serverName = $config['server_name'] ?? null;
+        if ($serverName !== null) {
+            $options['server_name'] = is_string($serverName) ? $serverName : null;
+        }
+        // The core 0.6.0 refuses an option that it does not know. Remove the
+        // condition when composer.json requires the core ^0.7.
+        if (property_exists(Options::class, 'sendExceptionProperties')) {
+            $options['send_exception_properties'] = $config['send_exception_properties'] ?? false;
         }
         if ($app->bound(TransportInterface::class)) {
             $options['transport'] = $app->make(TransportInterface::class);

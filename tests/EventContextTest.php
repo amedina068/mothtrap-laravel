@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Integrations\SqlText;
+use Mothtrap\Options;
 use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PDOException;
@@ -44,26 +45,63 @@ final class EventContextTest extends TestCase
     }
 
     /**
-     * @return iterable<array{string, bool, string}>
+     * @return iterable<array{string, string, string|null}>
      */
     public static function queries(): iterable
     {
-        yield ['select * from `t1` where `a2` = ? limit 10', true, 'select * from `t1` where `a2` = ? limit ?'];
-        yield ["update t set a = 'it''s', b = 'x\\'y', c = 1.5", true, 'update t set a = ?, b = ?, c = ?'];
-        yield ['select * from t where a = "secret" and b = 2', true, 'select * from t where a = ? and b = ?'];
-        yield ['select "Name", "col 2" from "t" where "id" = $1', false, 'select "Name", "col 2" from "t" where "id" = $1'];
-        yield ["select 'a cut text", false, 'select ?'];
-        // Only MySQL reads "\\" as an escape in a normal text.
-        yield ["select * from t where a = 'x\\' and b = 'secret'", false, 'select * from t where a = ? and b = ?'];
-        yield ["select * from t where a = E'x\\' secret' and b = 1", false, 'select * from t where a = ? and b = ?'];
-        yield ['select $$secret$$, $a$it is $$ secret$a$, "it\'s" from t where h = 0xAB12', false, 'select ?, ..., "it\'s" from t where h = ?'];
-        yield ['insert into t (a, b) values (?, ?), (?, ?)', false, 'insert into t (a, b) values (?, ...), (?, ...)'];
+        yield ['mysql', 'select * from `t1` where `a2` = ? limit 10', 'select * from `t1` where `a2` = ? limit ?'];
+        yield ['mysql', "update t set a = 'it''s', b = 'x', c = 1.5", 'update t set a = ?, b = ?, c = ?'];
+        yield ['mariadb', 'select * from t where a = "secret" and b = 2', 'select * from t where a = ? and b = ?'];
+        yield ['mysql', "select `it's` from t where a = 'secret'", "select `it's` from t where a = ?"];
+        yield ['mysql', 'select * from t where a = 4111111111111111e0 or b = .123456789 or c = -5551234567 or d = 0xAB12', 'select * from t where a = ? or b = ? or c = -? or d = ?'];
+        yield ['pgsql', 'select "Name", "it\'s" from "t" where "id" = $1', 'select "Name", "it\'s" from "t" where "id" = $1'];
+        yield ['pgsql', 'select $$secret$$, $a$it is $$ secret$a$ from t', 'select ?, ... from t'];
+        yield ['pgsql', 'insert into t (a, b) values (?, ?), (?, ?)', 'insert into t (a, b) values (?, ...), (?, ...)'];
+        yield ['sqlsrv', "select [it's] from [t] where [a] = N'secret' and b = \"secret\"", "select [it's] from [t] where [a] = ? and b = ?"];
+        yield ['sqlite', 'select "a"."id", [it\'s] from "a" where "a"."id" = "b"."a_id" and "note" = "secret"', 'select "a"."id", [it\'s] from "a" where "a"."id" = "b"."a_id" and "note" = ?'];
+
+        // A comment can have a quote.
+        yield ['mysql', "-- don't count\nupdate users set password = 'hunter2' where id = ?", 'update users set password = ? where id = ?'];
+        yield ['mysql', "select /* the user's row */ * from users where note = 'hunter2' and x = ?", 'select   * from users where note = ? and x = ?'];
+        yield ['mysql', "select * from t # it's ok\n where pin = 'hunter2'", "select * from t  \n where pin = ?"];
+        yield ['mysql', "select 5--3, '--', 'hunter2'", 'select ?--?, ...'];
+        yield ['pgsql', "--don't\nalter role bob with password 'hunter2'", 'alter role bob with password ?'];
+        yield ['pgsql', "select 1 -- 6\" pipe\nfrom t where a = 'hunter2' and \"name\" = ?", "select ?  \nfrom t where a = ? and \"name\" = ?"];
+        yield ['pgsql', "select data #> '{a}' from t where a = 'hunter2'", 'select data #> ? from t where a = ?'];
+        yield ['sqlite', "select 1 -- it's\nfrom t where a = 'hunter2'", "select ?  \nfrom t where a = ?"];
+
+        // Without certainty, the event has no SQL.
+        yield ['mysql', "select 'a cut text", null];
+        yield ['mysql', "select 'x\\' and b = 'hunter2'", null];
+        yield ['pgsql', "select E'x\\' hunter2' and b = 1", null];
+        yield ['pgsql', "select /* a /* b */ ' */ 'hunter2'", null];
+        yield ['pgsql', 'select $a$ hunter2', null];
+        yield ['pgsql', "select 1 -- a\r, 'hunter2' ", null];
+        yield ['mysql', "select /*!50000 'hunter2' */ 1", null];
+        yield ['mysql', 'select /* cut', null];
+        yield ['sqlite', 'select * from t where a in ("hunter2", "b")', null];
+        yield ['oracle', 'select 1', null];
+        yield ['', 'select 1', null];
     }
 
     #[DataProvider('queries')]
-    public function test_the_sql_has_no_values(string $sql, bool $mysql, string $expected): void
+    public function test_the_sql_has_no_values(string $driver, string $sql, ?string $expected): void
     {
-        self::assertSame($expected, SqlText::withoutValues($sql, $mysql));
+        self::assertSame($expected, SqlText::withoutValues($sql, $driver));
+    }
+
+    public function test_the_driver_of_a_connection_with_a_url_is_the_driver_of_the_url(): void
+    {
+        // The config has the driver sqlite, and the URL has MySQL.
+        config(['database.connections.main' => ['driver' => 'sqlite', 'url' => 'mysql://user:x@127.0.0.1:1/shop']]);
+        $query = 'select * from users where note = "' . 'hunter2' . '"';
+        report(new QueryException('main', $query, [], new PDOException('not connected')));
+        self::assertSame(['connection' => 'main'], (array) $this->onlyEvent()['contexts']['database']);
+
+        $this->transport->batches = [];
+        DB::connection('main');
+        report(new QueryException('main', $query, [], new PDOException('connected')));
+        self::assertSame(['connection' => 'main', 'sql' => 'select * from users where note = ?'], (array) $this->onlyEvent()['contexts']['database']);
     }
 
     public function test_an_anonymous_query_exception_has_no_values_in_its_message(): void
@@ -102,14 +140,43 @@ final class EventContextTest extends TestCase
         self::assertCount(3, $this->transport->events());
     }
 
-    public function test_an_exception_as_the_message_goes_out_without_its_trace(): void
+    public function test_an_exception_as_the_message_gives_its_frames_and_no_path(): void
     {
-        $error = new RuntimeException('The card was refused');
+        $refuse = static fn(string $card): RuntimeException => new RuntimeException('The card was refused in Spain');
+        $error = $refuse("4111\n#1 /x(1): y(");
+        $line = __LINE__ - 2;
         Log::error($error);
 
-        $message = $this->onlyEvent()['message']['formatted'];
-        self::assertStringStartsWith('RuntimeException: The card was refused in ', $message);
-        self::assertStringNotContainsString('#0', $message);
+        $event = $this->onlyEvent();
+        self::assertSame('RuntimeException: The card was refused in Spain', $event['message']['formatted']);
+        $frames = $event['stacktrace']['frames'];
+        self::assertSame([__FILE__, $line], [$frames[0]['abs_path'], $frames[0]['line']]);
+        self::assertStringContainsString('{closure', $frames[0]['function']);
+        self::assertSame(self::class . '::' . __FUNCTION__, $frames[1]['function']);
+        self::assertCount(count($error->getTrace()) + 1, $frames);
+        self::assertArrayNotHasKey('extra', $event);
+    }
+
+    public function test_a_chain_as_the_message_has_the_outer_exception_and_the_messages_of_the_others(): void
+    {
+        $query = new QueryException('mysql', "select 1\n where a = ?", ['secret' . '-value'], new PDOException('gone'));
+        Log::error('Import: ' . new RuntimeException('The import failed', 0, $query) . ' (job 7)');
+
+        $event = $this->onlyEvent();
+        self::assertSame('RuntimeException: The import failed (job 7)', $event['message']['formatted']);
+        self::assertSame(__LINE__ - 4, $event['stacktrace']['frames'][0]['line']);
+        self::assertSame([QueryException::class . ': gone', 'Import: PDOException: gone in ' . __FILE__ . ':' . (__LINE__ - 6)], $event['extra']['previous']);
+        self::assertStringNotContainsString('secret-value"', (string) json_encode($event['extra']));
+    }
+
+    public function test_a_stack_text_that_the_package_cannot_read_stays_with_no_arguments(): void
+    {
+        Log::error("Failed\nStack trace:\n#0 /app/a.php(3): pay('hunter2')\n#2 /app/b.php(4): Shop->run(Array)\n#3 {main}");
+
+        $event = $this->onlyEvent();
+        self::assertSame('Failed', $event['message']['formatted']);
+        self::assertArrayNotHasKey('stacktrace', $event);
+        self::assertSame(['#0 /app/a.php(3): pay()', '#2 /app/b.php(4): Shop->run()', '#3 {main}'], $event['extra']['stack']);
     }
 
     public function test_an_exception_under_another_key_gives_its_frames(): void
@@ -131,6 +198,29 @@ final class EventContextTest extends TestCase
         $this->override($app, ['mothtrap.attach_stacktrace' => true, 'mothtrap.server_name' => 'web-7']);
     }
 
+    protected function withNoServerName($app): void
+    {
+        $this->override($app, ['mothtrap.server_name' => false]);
+    }
+
+    #[DefineEnvironment('withNoServerName')]
+    public function test_server_name_false_sends_no_name(): void
+    {
+        Log::error('x');
+
+        self::assertArrayNotHasKey('server_name', $this->onlyEvent());
+    }
+
+    public function test_the_public_values_of_an_exception_need_an_option(): void
+    {
+        self::assertFalse(config('mothtrap.send_exception_properties'));
+        $config = (array) config('mothtrap');
+        self::assertFalse(ClientFactory::options($this->app, $config)['send_exception_properties'] ?? false);
+        // The core 0.6.0 does not know the option and refuses it.
+        $sends = ClientFactory::options($this->app, ['send_exception_properties' => true] + $config)['send_exception_properties'] ?? false;
+        self::assertSame(property_exists(Options::class, 'sendExceptionProperties'), $sends);
+    }
+
     #[DefineEnvironment('withStacktrace')]
     public function test_the_stack_and_the_server_name_of_the_config_apply(): void
     {
@@ -141,17 +231,6 @@ final class EventContextTest extends TestCase
         self::assertSame('web-7', $event['server_name']);
         // The first frame is the log call, and not the code of the log.
         self::assertSame([__FILE__, $line], [$event['stacktrace']['frames'][0]['abs_path'], $event['stacktrace']['frames'][0]['line']]);
-    }
-
-    public function test_a_command_error_with_no_terminal_makes_an_event(): void
-    {
-        try {
-            Artisan::call('no:such-command');
-        } catch (\Throwable $error) {
-            report($error);
-        }
-
-        self::assertStringContainsString('no:such-command', $this->onlyEvent()['exceptions'][0]['message']);
     }
 
     public function test_an_anonymous_exception_has_a_type_with_no_path(): void

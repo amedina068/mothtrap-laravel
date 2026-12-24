@@ -9,6 +9,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -102,21 +104,10 @@ final class EventContext
             $event = $this->addFatalTrace($event, $hint);
         }
         $event = self::withoutLogFrames($event);
-        $entries = [];
-        if ($this->app instanceof Application) {
-            // These files only start the app. They are at the end of each stack.
-            $entries = [$this->app->basePath('artisan'), $this->app->publicPath('index.php'), $this->app->publicPath('frankenphp-worker.php')];
-        }
-        $change = static function (array $frame) use ($entries, $blade): array {
-            // An in-app rule of the app wins.
-            if (! isset($frame['in_app']) && in_array($frame['abs_path'] ?? null, $entries, true)) {
-                $frame['in_app'] = false;
-            }
-
-            return $blade->change($frame);
-        };
+        $change = $blade->change(...);
         $event = EventArray::mapKey($event, 'stacktrace', function (array $stacktrace) use ($change): array {
-            // Version 0.6.0 of the core scrubs only the source lines of an exception.
+            // Remove this scrub when composer.json requires the core ^0.7. The
+            // core 0.6.0 scrubs only the source lines of an exception.
             $scrubber = new Scrubber($this->client->options->scrubFields);
 
             return EventArray::mapEach($stacktrace, 'frames', static function (array $frame) use ($change, $scrubber): array {
@@ -206,15 +197,34 @@ final class EventContext
             $values = get_mangled_object_vars($error);
             $connection = is_string($values['connectionName'] ?? null) ? $values['connectionName'] : '';
             $sql = is_string($values["\0*\0sql"] ?? null) ? $values["\0*\0sql"] : '';
-            $driver = $this->app->make('config')->get('database.connections.' . $connection . '.driver');
+            $details = $values["\0*\0connectionDetails"] ?? null;
+            $driver = is_array($details) && is_string($details['driver'] ?? null) ? $details['driver'] : $this->driver($connection);
             $event['contexts'] = (is_array($event['contexts'] ?? null) ? $event['contexts'] : []) + ['database' => array_filter([
                 'connection' => $connection,
-                'sql' => SqlText::withoutValues(substr($sql, 0, 8192), ! in_array($driver, ['pgsql', 'sqlite', 'sqlsrv'], true)),
+                'sql' => SqlText::withoutValues($sql, $driver),
             ])];
             break;
         }
 
         return $event;
+    }
+
+    /**
+     * The driver of a connection. The URL of a connection can have another
+     * driver than its config, so the open connection comes first.
+     */
+    private function driver(string $name): string
+    {
+        $manager = $this->app->resolved('db') ? $this->app->make('db') : null;
+        $connection = $manager instanceof DatabaseManager ? ($manager->getConnections()[$name] ?? null) : null;
+        $config = $this->app->make('config')->get('database.connections.' . $name);
+        $driver = match (true) {
+            $connection instanceof Connection => $connection->getConfig('driver'),
+            is_array($config) && empty($config['url']) => $config['driver'] ?? null,
+            default => null,
+        };
+
+        return is_string($driver) ? $driver : '';
     }
 
     /**

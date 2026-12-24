@@ -72,6 +72,7 @@ final class EventCleaner
     {
         if (is_array($exception) && is_string($exception['type'] ?? null)) {
             // PHP puts the path of the file in the name of an anonymous class.
+            // Remove this block when composer.json requires the core ^0.7.
             $exception['type'] = explode("\0", $exception['type'])[0];
         }
         if (is_array($exception) && is_string($exception['message'] ?? null)) {
