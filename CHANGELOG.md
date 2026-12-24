@@ -6,6 +6,7 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ### Changed
 
+- The package requires `mothtrap/mothtrap-php` `^0.7.0`. Its CHANGELOG has the other changes, for example more secret values that the scrubber removes.
 - Mothtrap makes new issues one time after the upgrade. The old issues get no more events, so resolve them. This applies to these errors:
   - PHP warnings, because the first frame is now the place of the warning, and not the error handler of Laravel.
   - Errors in Blade views, because the frame has the Blade file.

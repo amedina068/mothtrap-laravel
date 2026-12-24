@@ -23,7 +23,6 @@ use Mothtrap\Event\RequestCollector;
 use Mothtrap\Laravel\EarlyCalls;
 use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Laravel\MothtrapManager;
-use Mothtrap\Scrubber;
 use ReflectionClass;
 use Symfony\Component\ErrorHandler\Error\FatalError;
 use Throwable;
@@ -105,20 +104,7 @@ final class EventContext
         }
         $event = self::withoutLogFrames($event);
         $change = $blade->change(...);
-        $event = EventArray::mapKey($event, 'stacktrace', function (array $stacktrace) use ($change): array {
-            // Remove this scrub when composer.json requires the core ^0.7. The
-            // core 0.6.0 scrubs only the source lines of an exception.
-            $scrubber = new Scrubber($this->client->options->scrubFields);
-
-            return EventArray::mapEach($stacktrace, 'frames', static function (array $frame) use ($change, $scrubber): array {
-                $frame = $change($frame);
-                if (isset($frame['context'])) {
-                    $frame['context'] = $scrubber->scrubDeep($frame['context']);
-                }
-
-                return $frame;
-            });
-        });
+        $event = EventArray::mapKey($event, 'stacktrace', static fn(array $stacktrace): array => EventArray::mapEach($stacktrace, 'frames', $change));
 
         return EventArray::mapEach($event, 'exceptions', static fn(array $exception): array => EventArray::mapEach($exception, 'frames', $change));
     }

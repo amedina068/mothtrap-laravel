@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Route;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Integrations\SqlText;
 use Mothtrap\Laravel\Logging\ExceptionText;
-use Mothtrap\Options;
 use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PDOException;
@@ -430,10 +429,8 @@ final class EventContextTest extends TestCase
     {
         self::assertFalse(config('mothtrap.send_exception_properties'));
         $config = (array) config('mothtrap');
-        self::assertFalse(ClientFactory::options($this->app, $config)['send_exception_properties'] ?? false);
-        // The core 0.6.0 does not know the option and refuses it.
-        $sends = ClientFactory::options($this->app, ['send_exception_properties' => true] + $config)['send_exception_properties'] ?? false;
-        self::assertSame(property_exists(Options::class, 'sendExceptionProperties'), $sends);
+        self::assertFalse(ClientFactory::options($this->app, $config)['send_exception_properties']);
+        self::assertTrue(ClientFactory::options($this->app, ['send_exception_properties' => true] + $config)['send_exception_properties']);
     }
 
     #[DefineEnvironment('withStacktrace')]

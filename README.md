@@ -4,13 +4,14 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 ## Support
 
-| SDK | Protocol | Oldest server | PHP | Laravel |
-|---|---|---|---|---|
-| 0.5.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
-| 0.4.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
-| 0.3.x | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
-| 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
-| 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
+| SDK | `mothtrap-php` | Protocol | Oldest server | PHP | Laravel |
+|---|---|---|---|---|---|
+| 0.6.x | 0.7.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
+| 0.5.x | 0.6.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
+| 0.4.x | 0.4.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
+| 0.3.x | 0.3.x | 1.2 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
+| 0.2.x | 0.2.x | 1.1 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
+| 0.1.x | 0.1.x | 1.0 | v0.4.0 | 8.2 to 8.5 | 11, 12, 13 |
 
 Protocol 1.3 sends the links between exceptions as a tree. Mothtrap server v0.9.0 and later shows the source of each link. An older server reads the list as a chain, as before.
 
@@ -427,10 +428,16 @@ $this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 
 ## Upgrade from 0.5
 
-1. Install the new version. It also updates `mothtrap/mothtrap-php`.
+1. Install the new version. It also updates `mothtrap/mothtrap-php` to 0.7. It does not update Laravel:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.6" --with-dependencies
+   ```
+
 2. Expect some new issues one time. PHP warnings and errors in Blade views make a new issue, because their first frame is now correct. Exceptions of an anonymous class, log lines of `Log::error($exception)`, and fatal errors with PHP 8.5 can do the same. The old issues get no more events, so resolve them.
 3. If you have an alert or a filter for the transaction of the update route of Livewire, for example `POST /livewire/update`, change it to `livewire <component>`.
-4. Run `php artisan config:cache`, then restart the workers.
+4. If your app calls `init()` of `mothtrap-php` or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.7.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+5. Run `php artisan config:cache`, then restart the workers.
 
 ## Upgrade from 0.4
 

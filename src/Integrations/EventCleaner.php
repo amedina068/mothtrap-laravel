@@ -70,11 +70,6 @@ final class EventCleaner
 
     private function exception(mixed $exception): mixed
     {
-        if (is_array($exception) && is_string($exception['type'] ?? null)) {
-            // PHP puts the path of the file in the name of an anonymous class.
-            // Remove this block when composer.json requires the core ^0.7.
-            $exception['type'] = explode("\0", $exception['type'])[0];
-        }
         if (is_array($exception) && is_string($exception['message'] ?? null)) {
             $isQuery = is_string($exception['type'] ?? null) && is_a(explode('@', $exception['type'])[0], QueryException::class, true);
             $exception['message'] = SqlText::cutMessage($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);

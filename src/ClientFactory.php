@@ -87,6 +87,7 @@ final class ClientFactory
             'send_user_email' => $config['send_user_email'] ?? false,
             'send_user_name' => $config['send_user_name'] ?? false,
             'send_user_ip' => $config['send_user_ip'] ?? false,
+            'send_exception_properties' => $config['send_exception_properties'] ?? false,
             'request_body' => $config['request_body'] ?? 'never',
             'request_headers' => $config['request_headers'] ?? [],
             'scrub_fields' => $config['scrub_fields'] ?? [],
@@ -118,11 +119,6 @@ final class ClientFactory
         $serverName = $config['server_name'] ?? null;
         if ($serverName !== null) {
             $options['server_name'] = is_string($serverName) ? $serverName : null;
-        }
-        // The core 0.6.0 refuses an option that it does not know. Remove the
-        // condition when composer.json requires the core ^0.7.
-        if (property_exists(Options::class, 'sendExceptionProperties')) {
-            $options['send_exception_properties'] = $config['send_exception_properties'] ?? false;
         }
         if ($app->bound(TransportInterface::class)) {
             $options['transport'] = $app->make(TransportInterface::class);
