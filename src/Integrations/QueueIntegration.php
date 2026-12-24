@@ -33,8 +33,8 @@ use Throwable;
  * exception handler, which reports the exception after the JobFailed event,
  * still sees the job data. A sync job that throws gives control back to the
  * code that started it, and that code can catch the exception and continue. So
- * its scope and its hold of the send end, and FailureScopes keeps the scope
- * for the event of the exception.
+ * its scope and its hold of the send end. FailureScopes keeps the scope of each
+ * job that threw, for the event of the exception.
  */
 final class QueueIntegration
 {
@@ -55,6 +55,11 @@ final class QueueIntegration
         $events->listen(JobProcessing::class, $this->gate->listener(function (JobProcessing $event): void {
             while ($this->jobs !== [] && $this->jobs[count($this->jobs) - 1]['thrown'] !== null) {
                 $this->endJob();
+            }
+            // A worker job is not a part of the work before it. A worker does
+            // not fire the Looping event in each case.
+            if (! $event->job instanceof SyncJob) {
+                $this->failures->forget();
             }
             $this->startJob($event->job, $event->connectionName);
         }));
@@ -79,10 +84,10 @@ final class QueueIntegration
             }
             $scope = $this->jobs[$index]['scope'];
             $this->jobs[$index]['thrown'] = $event->exception;
+            $this->failures->keep($event->exception, $scope);
             if (! $event->job instanceof SyncJob) {
                 return;
             }
-            $this->failures->keep($event->exception, $scope);
             // Laravel then calls the failed() method of the job and fires
             // JobFailed. It does not when the job already failed or is deleted.
             if ($event->job->hasFailed() || $event->job->isDeleted()) {
@@ -96,13 +101,22 @@ final class QueueIntegration
             }
         }));
         $events->listen(Looping::class, $this->gate->listener(function (): void {
-            $this->endAllJobs();
+            $this->startOver();
             $this->gate->flush();
         }));
         $events->listen(WorkerStopping::class, $this->gate->listener(function (): void {
             $this->endAllJobs();
             $this->gate->flush();
         }));
+    }
+
+    /**
+     * The next request or job must not have the data of the work before it.
+     */
+    public function startOver(): void
+    {
+        $this->endAllJobs();
+        $this->failures->forget();
     }
 
     public function endAllJobs(): void
@@ -162,7 +176,11 @@ final class QueueIntegration
                 $this->captureFailure($job['failure']);
             }
         } finally {
-            $this->client->popScope();
+            if ($job['thrown'] !== null) {
+                $this->failures->end($job['thrown'], $this->client->popScope(...));
+            } else {
+                $this->client->popScope();
+            }
             $this->gate->open();
         }
     }

@@ -14,10 +14,13 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use LogicException;
+use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Laravel\Tests\Fixtures\SilentException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 final class ConsoleTest extends TestCase
 {
@@ -32,7 +35,7 @@ final class ConsoleTest extends TestCase
                 throw new RuntimeException('The command failed');
             });
             Artisan::command('contract:pass', function (): int {
-                \Mothtrap\Laravel\Facades\Mothtrap::captureMessage('From a passing command');
+                Mothtrap::captureMessage('From a passing command');
 
                 return 0;
             });
@@ -60,7 +63,7 @@ final class ConsoleTest extends TestCase
     public function test_a_command_inside_a_command_does_not_send(): void
     {
         Artisan::command('contract:outer', function (): int {
-            \Mothtrap\Laravel\Facades\Mothtrap::captureMessage('Before the inner command');
+            Mothtrap::captureMessage('Before the inner command');
             Artisan::call('contract:pass');
             $this->line((string) count(app(\Mothtrap\Transport\TransportInterface::class)->batches));
 
@@ -144,6 +147,44 @@ final class ConsoleTest extends TestCase
         $this->failTask($task, new SilentException('ShouldntReport'));
 
         self::assertSame([], $this->sentEvents());
+    }
+
+    /**
+     * Such a handler gives the package no exception. The README tells the app
+     * to log it to the mothtrap channel or to send it.
+     */
+    public function test_a_handler_with_only_the_contract_can_send_the_failure_of_a_task(): void
+    {
+        $this->app->instance(ExceptionHandler::class, new class implements ExceptionHandler {
+            public function report(\Throwable $e): void
+            {
+                if ($e->getMessage() === 'logged') {
+                    Log::channel('mothtrap')->error('from the handler', ['exception' => $e]);
+                } elseif ($e->getMessage() === 'captured') {
+                    Mothtrap::captureException($e);
+                }
+            }
+
+            public function shouldReport(\Throwable $e): bool
+            {
+                return true;
+            }
+
+            public function render($request, \Throwable $e): Response
+            {
+                return new Response();
+            }
+
+            public function renderForConsole($output, \Throwable $e): void {}
+        });
+        foreach (['not sent', 'logged', 'captured'] as $message) {
+            $this->app->make(Schedule::class)->call(static fn() => throw new RuntimeException($message))->name($message)->everyMinute();
+        }
+        $this->artisan('schedule:run')->run();
+        $events = $this->sentEvents();
+
+        self::assertSame(['logged', 'captured'], array_map(static fn(array $event): string => $event['contexts']['schedule']['description'], $events));
+        self::assertSame(['logged', 'captured'], array_map(static fn(array $event): string => $event['exceptions'][0]['message'], $events));
     }
 
     public function test_a_scheduled_task_uses_one_attempt_of_the_throttle_of_the_app(): void

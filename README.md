@@ -389,8 +389,9 @@ Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
 4. Look for log lines and `setContext()` or `setExtra()` calls with a DTO, an API resource, a `Fluent` or a model with its own `toArray()`. The event now has only the class name of these objects. If you need the data, give the array, for example `$dto->toArray()`.
 5. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
 6. If your app has its own `TransportInterface`, or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.5.0 and 0.6.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
-7. Run `php artisan config:cache`, then restart the workers: `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
-8. Run `php artisan mothtrap:test`.
+7. Look at the exception handler of your app. If it does not call `parent::report()`, or implements only the `ExceptionHandler` contract, the package gets no event of a failed scheduled task. In `report()`, send the exception with `Mothtrap::captureException($e)`, or log it: `Log::channel('mothtrap')->error($e->getMessage(), ['exception' => $e])`.
+8. Run `php artisan config:cache`, then restart the workers: `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
+9. Run `php artisan mothtrap:test`.
 
 A job that calls `$this->fail()` and a job that reaches its timeout now make an event. So Mothtrap can show issues that it did not show before.
 

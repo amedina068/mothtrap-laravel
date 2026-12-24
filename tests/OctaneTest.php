@@ -16,6 +16,7 @@ use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\OctaneServiceProvider;
 use Laravel\Octane\Testing\Fakes\FakeClient;
 use Laravel\Octane\Testing\Fakes\FakeWorker;
+use LogicException;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Laravel\Tests\Support\ProbeTransport;
@@ -33,6 +34,8 @@ final class OctaneTest extends TestCase
     use WithConsoleEvents;
 
     private ProbeTransport $probe;
+
+    private ?RuntimeException $kept = null;
 
     private FakeClient $octane;
 
@@ -80,6 +83,21 @@ final class OctaneTest extends TestCase
 
             return 'ok';
         });
+        Route::get('/kept-failure', function (): string {
+            app('auth')->guard()->setUser(new GenericUser(['id' => 42]));
+            ScriptedJob::$scripts['fails'] = static function (): never {
+                Mothtrap::getScope()->setUser(['id' => 42])->setTag('of', 'the first request');
+                throw new RuntimeException('the job failed');
+            };
+            try {
+                ScriptedJob::dispatchSync('fails');
+            } catch (RuntimeException $error) {
+                $this->kept = $error;
+            }
+
+            return 'ok';
+        });
+        Route::get('/circuit-open', fn() => throw new LogicException('circuit open', 0, $this->kept));
         Route::get('/job-in-scope', static function (): string {
             ScriptedJob::$scripts['warns'] = static fn() => Log::warning('in the job');
             Mothtrap::withScope(static function (Scope $scope): void {
@@ -180,6 +198,33 @@ final class OctaneTest extends TestCase
         self::assertSame(['part' => 'import'], $job['tags']);
         self::assertSame(['part' => 'import'], $after['tags']);
         self::assertArrayNotHasKey('job', $after['contexts']);
+    }
+
+    public function test_an_exception_that_the_app_keeps_gives_no_data_to_the_next_request(): void
+    {
+        $this->worker(Request::create('/kept-failure'), Request::create('/circuit-open'))->run();
+        $events = $this->probe->events();
+
+        self::assertCount(1, $events);
+        self::assertSame(['LogicException', 'RuntimeException'], array_column($events[0]['exceptions'], 'type'));
+        self::assertSame('GET /circuit-open', $events[0]['transaction']);
+        self::assertArrayNotHasKey('user', $events[0]);
+        self::assertArrayNotHasKey('tags', $events[0]);
+        self::assertArrayNotHasKey('job', $events[0]['contexts']);
+        self::assertStringNotContainsString(ScriptedJob::class, (string) json_encode(array_column($events[0]['breadcrumbs'] ?? [], 'message')));
+    }
+
+    public function test_an_exception_that_a_late_listener_reports_still_has_the_data_of_its_job(): void
+    {
+        $worker = $this->worker(Request::create('/kept-failure'));
+        $this->app['events']->listen(RequestTerminated::class, fn() => report($this->kept));
+        $worker->run();
+        $this->release($worker);
+        $events = $this->probe->events();
+
+        self::assertCount(1, $events);
+        self::assertSame(ScriptedJob::class, $events[0]['transaction']);
+        self::assertSame(['of' => 'the first request'], $events[0]['tags']);
     }
 
     public function test_an_event_of_a_late_listener_goes_out_when_octane_released_the_request(): void

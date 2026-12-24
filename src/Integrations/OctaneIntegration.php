@@ -32,7 +32,8 @@ final class OctaneIntegration
     {
         foreach (['RequestReceived', 'TaskReceived', 'TickReceived'] as $name) {
             $events->listen(self::EVENTS . $name, $this->gate->listener(function () use ($name): void {
-                $this->end();
+                $this->queue->startOver();
+                $this->gate->openAll();
                 $this->client->reset();
                 $this->inTask = $name === 'TaskReceived';
                 $this->gate->close();
@@ -61,6 +62,10 @@ final class OctaneIntegration
         }));
     }
 
+    /**
+     * The listener of Octane that reports the exception of a request can run
+     * after this one. So the failures stay until the next start.
+     */
     private function end(): void
     {
         $this->queue->endAllJobs();

@@ -37,6 +37,8 @@ A Mothtrap server that is down or slow does not stop the app, a queue worker or 
 - A number as a cache key, for example `Cache::get(5)`, makes a breadcrumb. Before, the app got a `TypeError`. A queue connection with no name works too.
 - After the app catches the exception of `dispatchSync()`, its next events do not have the transaction and the context of the job. Only the event of that exception has them.
 - The rules `dontReport`, `ShouldntReport` and `throttle()` apply to the exception of a scheduled task. Before, the package sent each one.
+- The package gets the exception of a scheduled task from the exception handler of Laravel. If your app has its own handler that does not call `parent::report()`, or that implements only the contract, the package gets no exception. The handler must then send the exception itself, or log it to the `mothtrap` channel. Before, the package sent a failed scheduled task also with such a handler.
+- If a worker job puts the exception of a sync job into a new exception, the event has the name and the id of the worker job. Before, it had the data of the sync job.
 - The scrubber removes the values of sensitive options from a command line, for example `--password=x` and `--token x`. Before, a failed scheduled task sent them in the exception message, in the transaction and in `contexts.schedule`.
 - `mothtrap:test` and `mothtrap:deploy` print the cause and the fix for an answer that does not come from Mothtrap, for example a redirect or the page of a proxy. Before, they printed only the status.
 - `mothtrap:deploy` says that the release of the app is not affected when Mothtrap does not record the deploy. Before, it said "The deploy failed".

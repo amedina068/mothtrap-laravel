@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use LogicException;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Laravel\Tests\Support\CountingCacheStore;
@@ -26,6 +27,7 @@ use Mothtrap\Laravel\Tests\Support\ProbeTransport;
 use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 
 /**
@@ -242,14 +244,146 @@ final class QueueSendTest extends TestCase
             self::assertArrayNotHasKey('tags', $event);
             self::assertContains('a step of the request', array_column($event['breadcrumbs'], 'message'));
         }
-        foreach (['the job', 'wrapped'] as $message) {
+        foreach (['wrapped' => ['after the job'], 'the job' => ['after the job', 'wrapped']] as $message => $later) {
             $event = $this->eventOf($message);
             self::assertSame(ScriptedJob::class, $event['transaction']);
             self::assertSame('sync', $event['contexts']['job']['connection']);
             self::assertSame(['in_job' => 'yes'], $event['tags']);
-            self::assertSame(['Processing ' . ScriptedJob::class, 'a step of the job', 'Failed ' . ScriptedJob::class], array_column($event['breadcrumbs'], 'message'));
+            self::assertSame(['Processing ' . ScriptedJob::class, 'a step of the job', 'Failed ' . ScriptedJob::class, ...$later], array_column($event['breadcrumbs'], 'message'));
             self::assertSame('GET', $event['request']['method']);
         }
+    }
+
+    /**
+     * The scope of the request is full in the second case. Each new breadcrumb
+     * then removes the oldest one.
+     */
+    #[DefineEnvironment('requestMode')]
+    #[TestWith([1])]
+    #[TestWith([60])]
+    public function test_the_event_of_a_rethrown_exception_has_the_breadcrumbs_after_the_failure(int $older): void
+    {
+        $this->script('fails', static fn() => throw new RuntimeException('the job'));
+        Route::get('/rethrown', static function () use ($older): never {
+            for ($n = 1; $n <= $older; $n++) {
+                Mothtrap::addBreadcrumb('older https://example.test/?token=hunter' . $n);
+            }
+            try {
+                ScriptedJob::dispatchSync('fails');
+            } catch (RuntimeException $caught) {
+                // Makes an event, and that scrubs the older breadcrumbs.
+                Log::warning('the first line');
+                Log::info('the second line');
+                throw $caught;
+            }
+        });
+        $this->get('/rethrown')->assertStatus(500);
+
+        self::assertSame(
+            ['Processing ' . ScriptedJob::class, 'Failed ' . ScriptedJob::class, 'the first line', 'the second line'],
+            array_column($this->eventOf('the job')['breadcrumbs'], 'message'),
+        );
+    }
+
+    #[DefineEnvironment('requestMode')]
+    public function test_the_breadcrumbs_of_two_sync_jobs_with_one_exception_stay_in_order(): void
+    {
+        $this->script('inner', static fn() => throw new RuntimeException('the job'));
+        $this->script('outer', static function (): void {
+            Mothtrap::addBreadcrumb('older in the outer job');
+            try {
+                ScriptedJob::dispatchSync('inner');
+            } catch (RuntimeException $caught) {
+                Log::info('in the outer job');
+                throw $caught;
+            }
+        });
+        Route::get('/two', static function (): never {
+            Mothtrap::addBreadcrumb('older in the request');
+            try {
+                ScriptedJob::dispatchSync('outer');
+            } catch (RuntimeException $caught) {
+                Log::info('in the request');
+                throw $caught;
+            }
+        });
+        $this->get('/two')->assertStatus(500);
+        $failed = 'Failed ' . ScriptedJob::class;
+
+        self::assertSame(
+            ['Processing ' . ScriptedJob::class, $failed, 'in the outer job', $failed, 'in the request'],
+            array_column($this->eventOf('the job')['breadcrumbs'], 'message'),
+        );
+    }
+
+    public function test_a_worker_job_that_wraps_the_exception_of_a_sync_job_keeps_its_own_data(): void
+    {
+        $this->script('inner', static fn() => throw new RuntimeException('the sync job'));
+        $this->script('outer', static function (): void {
+            Mothtrap::getScope()->setTag('job', 'outer');
+            try {
+                ScriptedJob::dispatchSync('inner');
+            } catch (RuntimeException $caught) {
+                throw new LogicException('the worker job', 0, $caught);
+            }
+        });
+        dispatch(new ScriptedJob('outer'));
+        $id = DB::table('jobs')->value('id');
+        $this->work();
+        $event = $this->eventOf('the worker job');
+
+        self::assertSame('database', $event['contexts']['job']['connection']);
+        self::assertEquals($id, $event['contexts']['job']['id']);
+        self::assertSame(['job' => 'outer'], $event['tags']);
+    }
+
+    /**
+     * The listener of the app gives an answer before the package gets the
+     * event. So the package gets no Looping event from this worker.
+     */
+    protected function noLooping($app): void
+    {
+        $app['events']->listen(Looping::class, static fn(): bool => true);
+    }
+
+    public function test_an_exception_that_the_app_keeps_gives_no_data_to_the_next_job(): void
+    {
+        $this->keepAFailureForTheNextJob();
+    }
+
+    #[DefineEnvironment('noLooping')]
+    public function test_a_kept_exception_gives_no_data_to_the_next_job_with_no_looping_event(): void
+    {
+        $this->keepAFailureForTheNextJob();
+    }
+
+    private function keepAFailureForTheNextJob(): void
+    {
+        $kept = null;
+        $this->script('inner', static function (): never {
+            Mothtrap::getScope()->setUser(['id' => 42])->setTag('of', 'the first job');
+            throw new RuntimeException('the sync job');
+        });
+        $this->script('first', static function () use (&$kept): void {
+            try {
+                ScriptedJob::dispatchSync('inner');
+            } catch (RuntimeException $caught) {
+                $kept = $caught;
+            }
+        });
+        $this->script('second', static function () use (&$kept): void {
+            report(new LogicException('circuit open', 0, $kept));
+        });
+        dispatch(new ScriptedJob('first'));
+        dispatch(new ScriptedJob('second'));
+        $this->work();
+        $event = $this->eventOf('circuit open');
+
+        self::assertCount(2, $event['exceptions']);
+        self::assertSame('database', $event['contexts']['job']['connection']);
+        self::assertArrayNotHasKey('user', $event);
+        self::assertArrayNotHasKey('tags', $event);
+        self::assertSame(['Processing ' . ScriptedJob::class], array_column($event['breadcrumbs'], 'message'));
     }
 
     public function test_an_event_of_the_failed_method_of_a_sync_job_has_the_data_of_the_job(): void
