@@ -1,53 +1,47 @@
 # Releasing mothtrap-laravel
 
-Packagist reads this repo. A tag `vX.Y.Z` on `main` makes a new version. The package is on Packagist. The one-time setup is done, and this page keeps its steps.
+Packagist reads this repo. A tag `vX.Y.Z` on `main` makes a new version of `mothtrap/mothtrap-laravel` in about one minute.
 
-## One-time setup (the owner)
+## Make a release
 
-1. Release `mothtrap/mothtrap-php` on Packagist first. Its `docs/RELEASING.md` gives the steps.
-2. In `composer.json` of this repo and of each driver in `contract/drivers/laravel-*`, remove the `vcs` entry for `https://github.com/amedina068/mothtrap-php`. Merge this change in a pull request with green CI.
-3. Sign in to [packagist.org](https://packagist.org) with the GitHub account `amedina068`.
-4. Submit the repo URL `https://github.com/amedina068/mothtrap-laravel`. The package name is `mothtrap/mothtrap-laravel`.
-5. On the package page, make sure that the GitHub hook is active. If Packagist shows "not auto-updated", open the profile page of Packagist and click "Sync" for the GitHub hook. As an alternative, add a webhook in the GitHub repo settings:
+1. Make sure that CI and Contract are green on `main`.
+2. In a pull request, change `VERSION` in `src/ClientFactory.php`.
+3. In the same pull request, move the `Unreleased` entries of `CHANGELOG.md` to a new section `## [x.y.z] - YYYY-MM-DD`.
+4. If the release starts a new `0.x` line, update the support table of `README.md`.
+5. Run `php scripts/check-version.php x.y.z`.
+6. Merge the pull request.
+7. Tag the merge commit on `main` and push the tag:
+
+   ```sh
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+8. Make sure that `release.yml` is green. It checks the tag, the version, CI and the contract suite. It publishes nothing.
+9. Make a GitHub release for the tag. Copy the section of the changelog into it.
+
+CAUTION: Do not move a tag. Packagist has the version as soon as you push the tag, also if `release.yml` fails. If it fails, correct the problem and release a new patch version.
+
+## Versions
+
+- A pre-release has a suffix, for example `v0.8.0-beta.1`.
+- `composer.json` and the three drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.8.0`. If this package needs a newer `mothtrap-php`, release `mothtrap-php` first. Then change the range in all four files.
+
+## The protocol tag
+
+`.protocol-ref` has the tag of [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) that the tests use. To use a new tag, change this file in a pull request.
+
+## The Packagist setup
+
+This setup is complete. Use these steps only to repair it.
+
+1. Sign in to [packagist.org](https://packagist.org) with the GitHub account `amedina068`.
+2. If the package is not there, submit `https://github.com/amedina068/mothtrap-laravel`.
+3. If the package page shows "not auto-updated", open the Packagist profile page and click "Sync" for the GitHub hook.
+4. If the sync does not work, add a webhook in the GitHub repo settings:
    - Payload URL: `https://packagist.org/api/github?username=<packagist user>`
    - Content type: `application/json`
    - Secret: the API token of the Packagist profile page
    - Events: "Just the push event"
-6. Optional: add a tag ruleset in the GitHub repo settings. Let only the owner create, change or delete tags that match `v*`.
 
-After step 5, each new tag updates Packagist in about one minute.
-
-## Why the vcs entry was there
-
-Before v0.4.0, Packagist did not have `mothtrap/mothtrap-php`. Composer got it from its GitHub repo through a `vcs` entry in `composer.json` and in the drivers. v0.4.0 removed the entry. Composer now gets `mothtrap/mothtrap-php` from Packagist.
-
-## Versions and tags
-
-- The tags are `vX.Y.Z`, for example `v0.1.0`. A pre-release has a suffix, for example `v0.2.0-beta.1`.
-- `1.0.0` comes after two owner apps ran the SDKs in production for two weeks (`PLAN.md`, section 4).
-- When this package needs a new feature of `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in `composer.json`.
-- `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.8.0`. When this package needs a feature of a newer `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in all four files. Composer does not install a package that needs a dev version from Packagist.
-
-## Make a release
-
-1. Make sure that `main` is green: CI and Contract.
-2. In a pull request, change `VERSION` in `src/ClientFactory.php`.
-3. In the same pull request, move the `Unreleased` entries of `CHANGELOG.md` to a new section `## [x.y.z] - YYYY-MM-DD`.
-4. Run `php scripts/check-version.php x.y.z`.
-5. Merge the pull request.
-6. Tag the merge commit on `main` and push the tag:
-
-   ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-7. `release.yml` runs. It validates the tag name, makes sure that the tag is on `main` and that the version matches, then runs CI and the contract suite.
-8. Packagist reads the tag through the webhook.
-9. Make a GitHub release for the tag. Copy the CHANGELOG section into it.
-
-If `release.yml` fails, the tag is on Packagist already. Fix the problem and release a new patch version. Do not move a tag.
-
-## The protocol tag
-
-`.protocol-ref` pins a tag of [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol). To use a new protocol tag, change `.protocol-ref` in a pull request. CI then runs the tests and the contract suite against the new tag.
+The repo has no tag ruleset. Each person with write access can push a `v*` tag.
