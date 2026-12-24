@@ -1,8 +1,6 @@
 # mothtrap-laravel
 
-Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the Laravel SDK of [Mothtrap](https://github.com/amedina068/mothtrap). It sends exceptions, log records, failed queue jobs and failed commands with the Mothtrap ingest protocol v1. It uses [`mothtrap/mothtrap-php`](https://github.com/amedina068/mothtrap-php).
-
-> Packagist does not have `mothtrap/mothtrap-laravel` and `mothtrap/mothtrap-php` yet. [`docs/RELEASING.md`](docs/RELEASING.md) lists the steps before the first release.
+Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the Laravel SDK of [Mothtrap](https://mothtrap.amedina.me). It is on [Packagist](https://packagist.org/packages/mothtrap/mothtrap-laravel). It sends exceptions, log records, failed queue jobs and failed commands with the Mothtrap ingest protocol v1. It uses [`mothtrap/mothtrap-php`](https://packagist.org/packages/mothtrap/mothtrap-php).
 
 ## Support
 
@@ -57,7 +55,15 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    php artisan mothtrap:test
    ```
 
-   The command prints the answer of the server, the event ids and a link to the issues. If the server refuses the test, the command prints the error code and the fix, and exits with code 1. If `MOTHTRAP_ENABLED` is `false`, the command sends nothing and exits with code 1. The command prints the URL without a user name or a password.
+   The command prints the status and the time of the answer, the event ids and a link to the issues. It warns when the answer takes more than 1 second. The command ignores an [outage pause](#when-mothtrap-is-down), so it always sends. If the app is in a pause, or if a refused key turned it off, the command prints the cause and the end time. It does not end the pause. It exits with code 1 in these cases:
+
+   - The server does not answer or refuses the test. The command prints the error code and the fix.
+   - The answer does not come from Mothtrap, for example it is a redirect or the page of a proxy. The command prints the cause and the fix.
+   - `MOTHTRAP_ENABLED` is `false`. The command sends nothing.
+
+   The command prints the URL without a user name or a password.
+
+   Run the command as the user of PHP-FPM. Another user has its own [send state](#the-send-state), so the command cannot see the pause of the web app.
 
 To change more settings, publish the config file:
 
@@ -75,10 +81,11 @@ Add the command to the deploy script, after the migrations and after `config:cac
 php artisan mothtrap:deploy
 ```
 
-The command sends one `deploy` item and prints one line:
+The command sends one `deploy` item and prints the result:
 
 ```text
 Mothtrap accepted the deploy of shop@2.4.0 to production, commit a1b2c3d of acme/shop.
+The server answered 202 in 0.05 seconds.
 ```
 
 | Option | Default |
@@ -89,17 +96,31 @@ Mothtrap accepted the deploy of shop@2.4.0 to production, commit a1b2c3d of acme
 | `--repository` | `MOTHTRAP_REPOSITORY`, else the `origin` URL of `.git/config` as `owner/name`. Both `git@github.com:acme/shop.git` and `https://github.com/acme/shop.git` give `acme/shop`. |
 | `--name` | None. A label for people, for example `forge #123`. |
 | `--url` | None. The page of the deploy in the deploy tool. |
+| `--strict` | Off. Exits with code 1 also when the server does not answer or refuses the deploy. |
 
 The command reads the git files and runs no shell command. If the app has no `.git` folder and no `MOTHTRAP_COMMIT`, the deploy has no commit. The command then still sends the deploy and succeeds.
 
-The command exits with code 0 when the server accepts the deploy. It exits with code 1 in these cases:
+A Mothtrap server that is down does not stop your deploy script. The command waits 2 seconds at most and sends the deploy one time. It ignores an outage pause.
 
-- `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty, or `MOTHTRAP_ENABLED` is `false`.
-- The key is a browser key (`mtp_` or `rbp_`). Only a server key can send a deploy. The command sends no request.
-- A value is not valid, for example `--commit=HEAD` or `--repository=https://github.com/acme/shop`. The command sends no request.
-- The server refused the deploy. A server older than v0.6.0 answers `unsupported_item_type`, and the command says that deploys need v0.6.0 or later.
+When Mothtrap does not record the deploy, the release of your app is not affected. The command prints the cause:
 
-If a failed deploy must not stop the deploy script, add `|| true` after the command.
+```text
+Mothtrap did not record this deploy. The release of your app is not affected.
+Cause: The deploy did not reach the server: Failed to connect to errors.example.com port 443.
+The server gave no answer in 0.01 seconds.
+To send this deploy again, run the same command: php artisan mothtrap:deploy.
+The exit code is 0, so the deploy script continues. Use --strict to stop it.
+```
+
+| Case | Exit code | With `--strict` |
+|---|---|---|
+| The server accepts the deploy. | 0 | 0 |
+| The server does not answer, or it refuses the deploy. The command prints the cause. | 0 | 1 |
+| `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty or not valid, or `MOTHTRAP_ENABLED` is `false`. | 1 | 1 |
+| The key is a browser key (`mtp_` or `rbp_`). Only a server key can send a deploy. | 1 | 1 |
+| A value is not valid, for example `--commit=HEAD` or `--repository=https://github.com/acme/shop`. | 1 | 1 |
+
+In the last three cases, the command sends no request, and a person must correct the setup. A server older than v0.6.0 answers `unsupported_item_type`, and the command says that deploys need v0.6.0 or later.
 
 ### Laravel Forge
 
@@ -147,21 +168,84 @@ Add a step after the deploy step. Use the same release as the app:
 |---|---|
 | The exception handler | The package adds a `reportable` callback. Laravel applies `dontReport`, `report()` and the throttle rules before the SDK sees the exception. |
 | The `mothtrap` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
-| Queue jobs | A failed job has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. |
-| Console commands | A failed command has `contexts.command` and the command name as the transaction. A failed scheduled task is sent with `contexts.schedule`. |
+| Queue jobs | A job that throws, a job that calls `$this->fail()`, and a job that reaches its timeout. The event has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. If your code catches the exception of `dispatchSync()`, only the event of that exception has the data of the job. If you put it into a new exception, that event has the data of your code. The later events have the breadcrumbs of the job. |
+| Console commands | A failed command has `contexts.command` and the command name as the transaction. The exception of a failed scheduled task has `contexts.schedule`. Laravel applies `dontReport` and the throttle rules to it too. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
-The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
+The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context, tag and breadcrumb that has a copy of this text, for example a `DeadlockException` or an exception object in a log context. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
 
-Under Octane, each request starts with `Client::reset()`: the base scope, with no data and no pushed scope.
+A command line can have a secret, for example in the exception of a failed scheduled task. The scrubber of `mothtrap-php` replaces the value of each option with a sensitive name with `[Filtered]`, for example `--password=x` and `--token x`. The words of `scrub_fields` apply too. The scrubber cannot find a secret in an argument with no name, or in a short option such as `-px`.
 
-The package sends the events after the response, in the `terminate` phase. A queue worker sends after each job.
+A log line runs no query. The SDK reads the attributes of a model and the items of a collection or a paginator. It runs no accessor, no cast and no relation, and it does not read a `LazyCollection`. An attribute with an accessor, a cast class or an `encrypted` cast gives `[Accessor]`, `[Cast]` or `[Encrypted]`, because its database value can be private.
+
+An API resource, and a DTO with the interface `JsonSerializable`, `Arrayable` or `Jsonable`, give only the class name. A model or a collection with its own `toArray()`, `getHidden()` or a similar method also gives only the class name, because only your code knows which data is private. If the event needs the data of a DTO, give the array to the log:
+
+```php
+Log::warning('Order refused', ['order' => $dto->toArray()]);
+```
+
+The section [Objects in the data](https://github.com/amedina068/mothtrap-php#objects-in-the-data) of the README of `mothtrap-php` has all the types.
+
+Under Octane, each request, task and tick starts with `Client::reset()`: the base scope, with no data and no pushed scope.
+
+In your own daemon, or in the message handlers of Laravel Reverb, call `Mothtrap::reset()` at the start of each message. Without it, an event can have the data of an earlier message.
+
+## When the package sends
+
+The package never sends while your code runs under a time limit or while a user waits for the response.
+
+| Place | The moment of the send |
+|---|---|
+| A web request | After the response, in the `terminate` phase. After `exit()`, `dd()` or a fatal error, PHP-FPM also gives the response to the user first. With another web server, for example Apache with `mod_php`, the user can wait for the send. |
+| `queue:work`, `horizon:work` | After the job, before the worker takes the next job. The queue removed the job, and the job timeout does not run. |
+| `queue:work --once`, `queue:listen` | At the end of the process that ran the job. |
+| A job that reaches its timeout | When the worker stops the process. This costs 2 seconds at most. |
+| The `sync` queue | After the request or the command that started the job. |
+| A command | At the end of the command. |
+| `Artisan::call()` in a web request | After the response. |
+| Octane | After the response, before the worker takes the next request. The events of a task go with the next tick, or after the task when `octane.tick` is `false`. |
+
+A send uses the thread of PHP. Thus the worker is busy for the time of the send, 2 seconds at most. With a healthy server, this is some milliseconds.
+
+The option `mode` (`MOTHTRAP_MODE`) sets the automatic send:
+
+| Mode | Effect |
+|---|---|
+| `auto` | The default. `worker` in the console, and `request` in a web server. |
+| `request` | Sends only at the moments of the table above. |
+| `worker` | Also sends when 50 events, 1 MiB or 5 seconds of events wait. The package turns this off during a queue job and during an Octane request. Do not use it with PHP-FPM, because a user can then wait for the send. |
+
+The package has no timer. If your own command runs forever, and not through `queue:work`, call `Mothtrap::flush()` when it is idle. If not, its last events wait in the buffer.
+
+A slow send can add 2 seconds between two jobs. If you set `retry_after` in `config/queue.php`, make it some seconds longer than the longest job timeout, as the Laravel documentation says. The package does not change this rule: the queue removes the job before the send.
+
+## When Mothtrap is down
+
+A Mothtrap server that is down or slow does not stop your app:
+
+- The package sends each batch one time. It never retries.
+- One send takes 2 seconds at most, for all its batches together.
+- After a failed send, or a send of more than 1 second, an **outage pause** of 60 seconds starts (`outage_pause`). During the pause, the package opens no connection and drops the new events.
+- After the pause, one process sends one request. If it fails, the next pause starts.
+- An outage never makes a job fail, stops a worker or makes a job run two times.
+
+The events of an outage are lost. The PHP error log has one line for the start of the pause:
+
+```text
+[mothtrap] Outage pause of 60 seconds for errors.example.com: network error, Operation timed out after 1999 milliseconds with 0 bytes received. This send lost 1 event. Until the end of the pause, the SDK sends nothing and drops the events.
+```
+
+A worker or a command also writes one line at its first dropped event, one line when the server is back, and one line at its end with the number of dropped events. These lines go to the PHP error log (`error_log` in `php.ini`), and not to a Laravel log channel, because such a channel can send to Mothtrap. Under PHP-FPM, the next request writes the line of an earlier request.
+
+The [mothtrap-php README](https://github.com/amedina068/mothtrap-php#when-mothtrap-is-down) has the full list of answers and log lines, and the limits for a DNS server that does not answer.
 
 ## Users and privacy
 
-By default, the event has only `user.id`. The package reads `Auth::user()` when the event is captured. It does not start a session or an auth guard that the request did not use.
+By default, the event has only `user.id`. The package reads the user that your app already loaded. It never makes a query for the user, and it does not start a session or an auth guard that the request did not use. If the app did not load the user, `user.id` is the id in the session.
+
+For an Eloquent user, the package reads only the attributes that the query loaded. Thus it works with `Model::shouldBeStrict()`.
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -180,7 +264,7 @@ Mothtrap::resolveUserUsing(fn ($user) => [
 ]);
 ```
 
-The options above still decide which fields leave the app.
+The options above still decide which fields leave the app. When the app did not load the user, the package does not call the resolver, and the event has no user.
 
 The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. `X-Forwarded-For` needs `MOTHTRAP_SEND_USER_IP`. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`. It also removes secret values in free text, such as email addresses and tokens in exception and log messages. The "Privacy defaults" section of the [mothtrap-php README](https://github.com/amedina068/mothtrap-php#privacy-defaults) lists the rules.
 
@@ -189,7 +273,7 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | Key in `breadcrumbs` | Default | Breadcrumb |
 |---|---|---|
 | `logs` | on | Each log record. |
-| `cache` | on | Cache hit, missed, written and forgotten, with the key. |
+| `cache` | on | Cache hit, missed, written and forgotten, with the key. The package removes an IP address, a session id and a hash from the key. |
 | `http_client` | on | Each call of the `Http` client: method, URL and status. The scrubber removes sensitive query values. |
 | `routes` | on | The matched route. |
 | `queue` | on | The start and the failure of each job. |
@@ -215,10 +299,13 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | `in_app_include`, `in_app_exclude` | | `[]`, path prefixes relative to `base_path()` |
 | `max_breadcrumbs` | | `50` |
 | `before_send` | | `null`, an invokable class or a `[class, method]` pair |
-| `timeout`, `connect_timeout` | | `2.0` and `1.0` seconds |
-| `cache_store` | `MOTHTRAP_CACHE_STORE` | the default store |
+| `mode` | `MOTHTRAP_MODE` | `auto` (see [When the package sends](#when-the-package-sends)) |
+| `timeout`, `connect_timeout` | | `2.0` and `1.0` seconds. These values are also the maximum. |
+| `outage_pause` | | `60` seconds |
+| `max_buffer_items`, `max_buffer_bytes` | | `500` events and 5 MiB. A full buffer drops the new events. |
+| `cache_store` | `MOTHTRAP_CACHE_STORE` | none: private files (see [The send state](#the-send-state)) |
 
-The SDK sends nothing when `url` or `key` is empty. Each SDK problem goes to the PHP error log one time, with the prefix `[mothtrap]`.
+The SDK sends nothing when `url` or `key` is empty. A setup problem goes to the PHP error log with the prefix `[mothtrap]`, one time for each command and one time in an hour for the web requests.
 
 ### The release
 
@@ -233,9 +320,15 @@ Without this variable, the SDK reads the commit from `.git/HEAD`. The config cac
 
 ### The send state
 
-After a `429` answer or a refused key, the SDK stops the sends. It keeps this state in the Laravel cache, so all PHP workers stop together. A refused key stops the sends for 10 minutes. A `429` stops the sends for at most 300 seconds. If the cache fails, the state stays in the process.
+The state is the outage pause, the rate limits of a `429` answer, and the turn-off of 10 minutes after a refused key. All PHP processes of one server share it, so one process finds an outage and the others do not wait.
 
-`cache_store` (`MOTHTRAP_CACHE_STORE`) is the name of a store in `config/cache.php`. With `null`, the package uses the default store. Use a store that all workers of the app share, for example `redis`. The cache keys are `mothtrap.<hash>.disabled` and `mothtrap.<hash>.limits`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
+By default, the state is in private files, in the folder `mothtrap-<user id>` of the temporary folder of the system. The files have no event and no key. Each server and each container has its own state. If the files have a fault, each process keeps the state in its memory.
+
+To share the state between several servers, set `cache_store` (`MOTHTRAP_CACHE_STORE`) to the name of a store in `config/cache.php`, for example `redis`. The cache keys are `mothtrap.<hash>.<name>`. The hash is the SHA-1 of the URL and the key, so two apps on one Redis do not share the state.
+
+**Before you set `cache_store`:** PHP cannot stop a cache call that hangs. A Redis server that does not answer can cost 60 seconds with the default settings of Laravel. Use a store with a short `timeout` and `read_timeout`. The package calls the store only when it captures or sends an event. A request, a job or a command with no event makes no call.
+
+To end a pause by hand, remove the folder and run `php artisan queue:restart`.
 
 ### HTTP in Docker
 
@@ -256,17 +349,53 @@ Link-local addresses (`169.254.0.0/16`, `fe80::/10`) need `https://`, because cl
 
 ## Tests of your app
 
-Bind a `MemoryTransport` in a test, and read the events:
+The package makes its client when the app starts. So bind the `MemoryTransport` in `register()` of a service provider, and not in the test:
 
 ```php
 use Mothtrap\Transport\MemoryTransport;
 use Mothtrap\Transport\TransportInterface;
 
-$transport = new MemoryTransport();
-$this->app->instance(TransportInterface::class, $transport);
+// app/Providers/AppServiceProvider.php
+public function register(): void
+{
+    if ($this->app->runningUnitTests()) {
+        $this->app->singleton(TransportInterface::class, MemoryTransport::class);
+    }
+}
+```
+
+Then read the events in the test. The package sends nothing to a server:
+
+```php
+use Mothtrap\Laravel\Facades\Mothtrap;
+
+$this->get('/broken')->assertStatus(500);
+
+Mothtrap::flush();
+$events = $this->app->make(TransportInterface::class)->events();
+$this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 ```
 
 Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
+
+## Upgrade from 0.4
+
+1. Install the new version. It also updates `mothtrap/mothtrap-php`. It does not update Laravel:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.5" --with-dependencies
+   ```
+
+2. If your app has `config/mothtrap.php`, add the new keys `outage_pause`, `max_buffer_items` and `max_buffer_bytes`. Without them, the package uses the defaults.
+3. In the same file, look at `cache_store`. With no value, the state is now in private files, and not in the default cache store. If you set `MOTHTRAP_CACHE_STORE`, read [The send state](#the-send-state).
+4. Look for log lines and `setContext()` or `setExtra()` calls with a DTO, an API resource, a `Fluent` or a model with its own `toArray()`. The event now has only the class name of these objects. If you need the data, give the array, for example `$dto->toArray()`.
+5. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
+6. If your app has its own `TransportInterface`, or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.5.0 and 0.6.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+7. Look at the exception handler of your app. If it does not call `parent::report()`, or implements only the `ExceptionHandler` contract, the package gets no event of a failed scheduled task. In `report()`, send the exception with `Mothtrap::captureException($e)`, or log it: `Log::channel('mothtrap')->error($e->getMessage(), ['exception' => $e])`.
+8. Run `php artisan config:cache`, then restart the workers: `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
+9. Run `php artisan mothtrap:test`.
+
+A job that calls `$this->fail()` and a job that reaches its timeout now make an event. So Mothtrap can show issues that it did not show before.
 
 ## Upgrade from rustybar-laravel 0.1
 
@@ -279,7 +408,7 @@ Version 0.2.0 renames the package. Protocol 1.1 changes only the names. The serv
    composer require mothtrap/mothtrap-laravel
    ```
 
-   Until Packagist has the packages, change the `vcs` entries in `composer.json` to `https://github.com/amedina068/mothtrap-laravel` and `https://github.com/amedina068/mothtrap-php`.
+   Remove the `vcs` entries of the old packages from `composer.json`.
 
 2. Change the namespace `Rustybar\` to `Mothtrap\` in the code of the app. The facade `Rustybar` is now `Mothtrap`.
 3. In `config/logging.php`, change the channel driver `rustybar` to `mothtrap`. Laravel does not know the driver `rustybar` any more.
@@ -306,7 +435,14 @@ A server key that starts with `rbs_` stays valid. A new or rotated key starts wi
 | `invalid_key` | Copy the current server key from the Keys page. |
 | `key_disabled` | Turn the key on, or use another key. |
 | `unknown_version`, or a plain `404` | The server is older than v0.4.0, or `MOTHTRAP_URL` is wrong. |
-| `The request did not reach the server` | Make sure that this server can reach `MOTHTRAP_URL`. |
+| `The server gave no answer in 2.00 seconds` | Make sure that this server can reach `MOTHTRAP_URL`. |
+| `the server answered 302, a redirect` | Set `MOTHTRAP_URL` to the address that gives no redirect. |
+| `the answer 200 is not from Mothtrap` | `MOTHTRAP_URL` is the address of another web server or of a login page. Correct it. |
+| `the answer 403 has no Mothtrap error code` | A proxy or a firewall stops the request. Let it accept `POST` requests to `/api/ingest/v1/batch`. |
+| `The app sends nothing until` | The app is in an outage pause, or a refused key turned it off. Read the cause in the next line. The app sends again after the time in the line. |
+| `Mothtrap did not record this deploy` | Read the cause in the next line, then run `php artisan mothtrap:deploy` again. The release of your app is not affected. |
+| `The server is slow` | Look at the load of the Mothtrap server and at the network. A send of more than 1 second starts an outage pause. |
+| `Outage pause of 60 seconds` (in the PHP error log) | Read the cause in the line, then run `php artisan mothtrap:test`. See [When Mothtrap is down](#when-mothtrap-is-down). |
 | `rate_limited` | Raise the limit of the key, or lower `MOTHTRAP_SAMPLE_RATE`. |
 | `MOTHTRAP_KEY is empty` (from `mothtrap:deploy`) | Set `MOTHTRAP_KEY` to the server key, then run `php artisan config:clear`. |
 | `The deploy has no release` | Set `MOTHTRAP_RELEASE`, or give `--release`. |
@@ -331,8 +467,6 @@ composer install
 scripts/fetch-protocol.sh
 ```
 
-Composer gets `mothtrap/mothtrap-php` from its GitHub repo through the `vcs` entry in `composer.json`. When Packagist has `mothtrap/mothtrap-php`, remove that entry.
-
 `scripts/fetch-protocol.sh` clones the [mothtrap-protocol](https://github.com/amedina068/mothtrap-protocol) tag of `.protocol-ref` into `.mothtrap-protocol/`. The tests validate each batch against its JSON Schema and send batches to its reference server.
 
 | Check | Command |
@@ -349,7 +483,7 @@ To test with another Laravel version:
 
 ```sh
 composer require "laravel/framework:11.*" "orchestra/testbench:9.*" --dev --no-update
-composer update --with-all-dependencies
+composer update
 vendor/bin/phpunit
 ```
 

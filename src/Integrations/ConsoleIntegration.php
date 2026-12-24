@@ -7,18 +7,30 @@ namespace Mothtrap\Laravel\Integrations;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
 use Mothtrap\Level;
 
 /**
- * Adds contexts.command and the command name as the transaction, and sends
- * the failure of a scheduled task.
+ * Adds contexts.command and the command name as the transaction, and
+ * contexts.schedule to the exception of a scheduled task. The package sends
+ * when the first command of the process ends, not when a command that another
+ * command calls ends.
+ *
+ * A web request can also run a command, with Artisan::call(). Then the user
+ * waits for the response, so the package sends after the response.
  */
 final class ConsoleIntegration
 {
+    private int $running = 0;
+
     public function __construct(
+        private readonly Application $app,
         private readonly Client $client,
+        private readonly SendGate $gate,
+        private readonly FailureScopes $failures,
         private readonly bool $breadcrumbs = true,
     ) {}
 
@@ -26,7 +38,8 @@ final class ConsoleIntegration
     {
         $this->client->addIntegration('console');
 
-        $events->listen(CommandStarting::class, function (CommandStarting $event): void {
+        $events->listen(CommandStarting::class, $this->gate->listener(function (CommandStarting $event): void {
+            $this->running++;
             if ($event->command === '') {
                 return;
             }
@@ -36,9 +49,10 @@ final class ConsoleIntegration
             if ($this->breadcrumbs) {
                 $this->client->addBreadcrumb('Starting ' . $event->command, 'console.command');
             }
-        });
+        }));
 
-        $events->listen(CommandFinished::class, function (CommandFinished $event): void {
+        $events->listen(CommandFinished::class, $this->gate->listener(function (CommandFinished $event): void {
+            $this->running = max(0, $this->running - 1);
             if ($event->command === '') {
                 return;
             }
@@ -51,17 +65,28 @@ final class ConsoleIntegration
                     $event->exitCode === 0 ? Level::Info : Level::Error,
                 );
             }
-            $this->client->flush();
-        });
+            // Under Octane, this is false in each worker, and SendGate is closed
+            // during a request.
+            if ($this->running === 0 && $this->app->runningInConsole()) {
+                $this->gate->flush();
+            }
+        }));
 
-        $events->listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
+        $events->listen(ScheduledTaskStarting::class, $this->gate->listener(function (): void {
+            $this->failures->forget();
+        }));
+
+        // Laravel gives the exception to the exception handler right after this
+        // event. So the rules of the app apply one time: dontReport,
+        // ShouldntReport and throttle(). A call of shouldReport() here uses one
+        // attempt of the throttle, and then the log of the app has no entry.
+        $events->listen(ScheduledTaskFailed::class, $this->gate->listener(function (ScheduledTaskFailed $event): void {
             $task = $event->task;
-            $name = $task->command ?? $task->description ?? 'scheduled task';
-            $this->client->withScope(function (\Mothtrap\Scope $scope) use ($event, $task, $name): void {
-                $scope->setTransaction($name)
-                    ->setContext('schedule', ['command' => $task->command, 'description' => $task->description, 'expression' => $task->expression]);
-                $this->client->captureException($event->exception, ['type' => 'laravel.schedule', 'handled' => false]);
-            });
-        });
+            $this->failures->keepTask(
+                $event->exception,
+                (string) ($task->command ?? $task->description ?? 'scheduled task'),
+                ['command' => $task->command, 'description' => $task->description, 'expression' => $task->expression],
+            );
+        }));
     }
 }

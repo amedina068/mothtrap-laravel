@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Mothtrap\Laravel\Integrations;
+
+use Illuminate\Database\QueryException;
+use Mothtrap\Serializer;
+
+/**
+ * Removes the SQL of a database error from all the texts of an event. The
+ * scrubber of the core does not know this text.
+ *
+ * The app can put any value in the free-form data, for example 200,000 rows
+ * or an exception object. So the class first makes a copy with the limits of
+ * the core, in which each object is text or an array, and it reads the copy.
+ */
+final class EventCleaner
+{
+    /** The limits of the core for the free-form data of an event. */
+    private const DATA_DEPTH = 3;
+
+    private const CONTEXT_DEPTH = Serializer::MAX_DEPTH - 1;
+
+    /**
+     * The core applies its limit of 100 keys again to the copy. A copy with
+     * 98 keys, the class name and the note "[7 more items]" stays the same.
+     */
+    private const COPY_KEYS = Serializer::MAX_KEYS - 2;
+
+    /**
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    public function clean(array $event): array
+    {
+        if (is_array($event['exceptions'] ?? null)) {
+            $event['exceptions'] = array_map($this->exception(...), $event['exceptions']);
+        }
+        if (isset($event['extra'])) {
+            $event['extra'] = $this->data($event['extra'], Serializer::MAX_DEPTH);
+        }
+        if (is_array($event['contexts'] ?? null)) {
+            foreach (array_slice($event['contexts'], 0, Serializer::MAX_KEYS, true) as $name => $context) {
+                // The core drops a context that is not an array.
+                if (is_array($context)) {
+                    $event['contexts'][$name] = $this->data($context, self::CONTEXT_DEPTH);
+                }
+            }
+        }
+        foreach (['message', 'user'] as $key) {
+            if (is_array($event[$key] ?? null)) {
+                $event[$key] = $this->parts($event[$key]);
+            }
+        }
+        if (is_array($event['breadcrumbs'] ?? null)) {
+            $event['breadcrumbs'] = array_map(fn(mixed $crumb): mixed => is_array($crumb) ? $this->parts($crumb) : $crumb, $event['breadcrumbs']);
+        }
+        foreach (['tags', 'fingerprint'] as $key) {
+            if (is_array($event[$key] ?? null)) {
+                $event[$key] = array_map(fn(mixed $value): mixed => is_string($value) ? SqlText::cutMessage($value) : $value, $event[$key]);
+            }
+        }
+        if (is_string($event['transaction'] ?? null)) {
+            $event['transaction'] = SqlText::cutMessage($event['transaction']);
+        }
+
+        return $event;
+    }
+
+    private function exception(mixed $exception): mixed
+    {
+        if (is_array($exception) && is_string($exception['message'] ?? null)) {
+            $isQuery = is_string($exception['type'] ?? null) && is_a($exception['type'], QueryException::class, true);
+            $exception['message'] = SqlText::cutMessage($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
+        }
+
+        return $exception;
+    }
+
+    /**
+     * Cleans the message, a breadcrumb or the user: some texts, and one field
+     * with free-form data.
+     *
+     * @param  array<mixed>  $value
+     * @return array<mixed>
+     */
+    private function parts(array $value): array
+    {
+        foreach (['message', 'formatted', 'template'] as $key) {
+            if (is_string($value[$key] ?? null)) {
+                $value[$key] = SqlText::cutMessage($value[$key]);
+            }
+        }
+        foreach (['data', 'params'] as $key) {
+            if (isset($value[$key])) {
+                $value[$key] = $this->data($value[$key], self::DATA_DEPTH);
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Returns the same value when it has no object and no text to clean. The
+     * core then applies its limits.
+     */
+    private function data(mixed $value, int $depth): mixed
+    {
+        $nodes = Serializer::MAX_NODES;
+        if (self::isClean($value, $depth, $nodes)) {
+            return $value;
+        }
+
+        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS))->serialize($value));
+    }
+
+    private function deep(mixed $value): mixed
+    {
+        if (is_string($value)) {
+            return SqlText::cutMessage($value);
+        }
+
+        return is_array($value) ? array_map($this->deep(...), $value) : $value;
+    }
+
+    /**
+     * Reads only the part of a value that the core keeps. An object is not
+     * clean, because its text is not known before the copy.
+     */
+    private static function isClean(mixed $value, int $depth, int &$nodes): bool
+    {
+        if (is_string($value)) {
+            return ! str_contains($value, 'SQL: ');
+        }
+        if (! is_array($value) || $depth === 0) {
+            return ! is_object($value);
+        }
+        $keys = 0;
+        foreach ($value as $item) {
+            if (++$keys > Serializer::MAX_KEYS || --$nodes < 0) {
+                break;
+            }
+            if ((is_string($item) || is_array($item) || is_object($item)) && ! self::isClean($item, $depth - 1, $nodes)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

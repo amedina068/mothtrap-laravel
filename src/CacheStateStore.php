@@ -6,69 +6,41 @@ namespace Mothtrap\Laravel;
 
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Container\Container;
-use Mothtrap\Transport\MemoryStateStore;
-use Mothtrap\Transport\StateStoreInterface;
-use Throwable;
+use Mothtrap\Transport\AtomicStateStoreInterface;
 
 /**
- * Keeps the turn-off state and the rate limits in the Laravel cache, so that
- * all PHP workers stop together. If the cache fails, the state stays in the
+ * Keeps the outage pause, the turn-off state and the rate limits in a Laravel
+ * cache store, so that several servers of one app can share them. The app
+ * must ask for it with mothtrap.cache_store.
+ *
+ * It is not the default, because PHP cannot stop a cache call that hangs. A
+ * Redis server that does not answer costs 60 seconds with the settings of a
+ * new Laravel app. When a method throws, the SDK uses the memory of the
  * process.
  */
-final class CacheStateStore implements StateStoreInterface
+final class CacheStateStore implements AtomicStateStoreInterface
 {
-    private readonly MemoryStateStore $memory;
-
     private ?Repository $cache = null;
 
-    private bool $cacheFailed = false;
-
-    public function __construct(private readonly Container $app, private readonly ?string $store = null)
-    {
-        $this->memory = new MemoryStateStore();
-    }
+    public function __construct(private readonly Container $app, private readonly ?string $store = null) {}
 
     public function get(string $key): mixed
     {
-        $cache = $this->cache();
-        if ($cache !== null) {
-            try {
-                return $cache->get($key);
-            } catch (Throwable) {
-                $this->cacheFailed = true;
-            }
-        }
-
-        return $this->memory->get($key);
+        return $this->cache()->get($key);
     }
 
     public function set(string $key, mixed $value, int $ttlSeconds): void
     {
-        $this->memory->set($key, $value, $ttlSeconds);
-        $cache = $this->cache();
-        if ($cache !== null) {
-            try {
-                $cache->put($key, $value, $ttlSeconds);
-            } catch (Throwable) {
-                $this->cacheFailed = true;
-            }
-        }
+        $this->cache()->put($key, $value, $ttlSeconds);
     }
 
-    private function cache(): ?Repository
+    public function add(string $key, mixed $value, int $ttlSeconds): bool
     {
-        if ($this->cacheFailed) {
-            return null;
-        }
-        if ($this->cache !== null) {
-            return $this->cache;
-        }
-        try {
-            $this->cache = $this->app->make('cache')->store($this->store);
-        } catch (Throwable) {
-            $this->cacheFailed = true;
-        }
+        return $this->cache()->add($key, $value, $ttlSeconds);
+    }
 
-        return $this->cache;
+    private function cache(): Repository
+    {
+        return $this->cache ??= $this->app->make('cache')->store($this->store);
     }
 }

@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Mothtrap\Laravel\CacheStateStore;
+use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Mothtrap\Transport\SendState;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
+use RuntimeException;
 
 final class CacheStateStoreTest extends TestCase
 {
@@ -25,7 +29,47 @@ final class CacheStateStoreTest extends TestCase
 
         self::assertSame('invalid_key', $second->disabledReason());
         self::assertTrue($second->isBlocked('event'));
-        self::assertSame('invalid_key', Cache::get('mothtrap.disabled'));
+        self::assertNotNull(Cache::get('mothtrap.disabled'));
+    }
+
+    public function test_the_servers_of_an_app_share_the_pause_and_one_of_them_sends_the_probe(): void
+    {
+        $first = new SendState(new CacheStateStore($this->app));
+        $second = new SendState(new CacheStateStore($this->app));
+        $first->startPause();
+
+        self::assertTrue($second->isPaused());
+        self::assertTrue((new CacheStateStore($this->app))->add('mothtrap.probe', 1, 60));
+        self::assertFalse((new CacheStateStore($this->app))->add('mothtrap.probe', 1, 60));
+    }
+
+    protected function noCache($app): void
+    {
+        ReferenceServer::reset();
+        ReferenceServer::faults([['status' => 503, 'code' => 'cannot_store', 'retryAfter' => 0]]);
+        $this->override($app, [
+            'mothtrap.url' => ReferenceServer::url(),
+            'cache.default' => 'forbidden',
+            'cache.stores.forbidden' => ['driver' => 'forbidden'],
+        ], true);
+    }
+
+    #[DefineEnvironment('noCache')]
+    public function test_the_default_state_store_never_calls_the_cache_of_the_app(): void
+    {
+        $calls = 0;
+        Cache::extend('forbidden', function () use (&$calls): never {
+            $calls++;
+            throw new RuntimeException('The cache of the app hangs.');
+        });
+        Log::warning('first');
+        $this->client()->flush();
+        Log::warning('second');
+        $this->client()->flush();
+
+        self::assertTrue($this->client()->state()->isPaused());
+        self::assertCount(1, ReferenceServer::requests());
+        self::assertSame(0, $calls);
     }
 
     public function test_a_broken_cache_store_keeps_the_state_in_the_process(): void

@@ -65,17 +65,29 @@ return [
     // the exception, and returns the event or null to drop it.
     'before_send' => null,
 
-    // auto, request or worker. auto sends one time with no retry in a web
-    // request, and in batches with retries in the console (queue workers).
+    // auto, request or worker. request sends only after the response. worker
+    // also sends when 50 events, 1 MiB or 5 seconds of events wait, but never
+    // inside a queue job. auto is worker in the console and request in a web
+    // server.
     'mode' => env('MOTHTRAP_MODE', env('RUSTYBAR_MODE', 'auto')),
 
-    // The total timeout and the connect timeout of one request, in seconds.
+    // The time limits of one send, in seconds. 2.0 and 1.0 are the maximum.
     'timeout' => 2.0,
     'connect_timeout' => 1.0,
 
-    // The cache store for the turn-off state and the rate limits. null is the
-    // default store. Use a store that all workers share, for example redis.
-    // The key names have a hash of the URL and the key.
+    // After a failed or slow send, the SDK sends nothing for this number of
+    // seconds and drops the events. So an outage of Mothtrap costs the app
+    // one short wait for each pause.
+    'outage_pause' => 60,
+
+    // When the buffer of the process is full, the SDK drops the new events.
+    'max_buffer_items' => 500,
+    'max_buffer_bytes' => 5 * 1024 * 1024,
+
+    // The place of the outage pause, the turn-off state and the rate limits.
+    // null is a private folder in the temporary folder of the server. The
+    // name of a cache store shares them between several servers. Then a cache
+    // that hangs makes the app wait, so use a short timeout for that store.
     'cache_store' => env('MOTHTRAP_CACHE_STORE', env('RUSTYBAR_CACHE_STORE')),
 
 ];

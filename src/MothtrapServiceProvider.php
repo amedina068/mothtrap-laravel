@@ -12,12 +12,15 @@ use Illuminate\Support\ServiceProvider;
 use Monolog\Level as MonologLevel;
 use Monolog\Logger;
 use Mothtrap\Client;
+use Mothtrap\ErrorHandler;
 use Mothtrap\Laravel\Console\DeployCommand;
 use Mothtrap\Laravel\Console\TestCommand;
 use Mothtrap\Laravel\Integrations\BreadcrumbIntegration;
 use Mothtrap\Laravel\Integrations\ConsoleIntegration;
 use Mothtrap\Laravel\Integrations\EventContext;
+use Mothtrap\Laravel\Integrations\OctaneIntegration;
 use Mothtrap\Laravel\Integrations\QueueIntegration;
+use Mothtrap\Laravel\Integrations\SendGate;
 use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Level;
 use Mothtrap\Mothtrap as GlobalMothtrap;
@@ -28,7 +31,7 @@ final class MothtrapServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        OldNames::apply($this->app->make('config'));
+        OldNames::apply($this->app->make('config'), ClientFactory::setupLogger($this->app));
         $this->mergeConfigFrom(__DIR__ . '/../config/mothtrap.php', 'mothtrap');
 
         $this->app->singleton(MothtrapManager::class, static function (Container $app): MothtrapManager {
@@ -59,20 +62,25 @@ final class MothtrapServiceProvider extends ServiceProvider
         $events = $this->app->make('events');
         $config = $this->config();
         $breadcrumbs = is_array($config['breadcrumbs'] ?? null) ? $config['breadcrumbs'] : [];
-        (new EventContext($this->app, $manager))->register($events);
-        (new QueueIntegration($this->app, $client, (bool) ($breadcrumbs['queue'] ?? true)))->register($events);
-        (new ConsoleIntegration($client, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
-        (new BreadcrumbIntegration($client, $breadcrumbs))->register($events);
+        $gate = new SendGate($client);
+        // The event gets the data of the job before EventContext cleans it.
+        $failures = $manager->failures();
+        $failures->register();
+        $queue = new QueueIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['queue'] ?? true));
+        (new EventContext($this->app, $manager, $gate))->register($events);
+        $queue->register($events);
+        (new ConsoleIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
+        (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
+        (new OctaneIntegration($manager, $gate, $queue, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
 
-        $this->app->terminating(static function () use ($client): void {
-            $client->flush();
+        $this->app->terminating(static function () use ($gate): void {
+            $gate->flush();
         });
-        // A fatal error or exit() skips the terminate phase. Laravel reports a
+        // A fatal error, exit() or dd() skips the terminate phase. The SDK
+        // then ends the response of PHP-FPM before it sends. Laravel reports a
         // fatal error in its own shutdown function, which PHP runs before
         // this one.
-        register_shutdown_function(static function () use ($client): void {
-            $client->flush();
-        });
+        ErrorHandler::registerFlush($client);
     }
 
     private function registerExceptionHandler(): void

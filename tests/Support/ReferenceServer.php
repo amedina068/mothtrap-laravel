@@ -99,6 +99,23 @@ final class ReferenceServer
     }
 
     /**
+     * Answers that do not come from Mothtrap, for example from a proxy.
+     *
+     * @return iterable<string, array{array<string, mixed>, list<string>}> The fault, and lines of the output of a command.
+     */
+    public static function foreignAnswers(): iterable
+    {
+        $page = ['html' => true];
+        yield 'a redirect' => [$page + ['status' => 302, 'location' => 'https://login.example.com/start'], ['the server answered 302, a redirect to login.example.com. The SDK does not follow it', 'Set MOTHTRAP_URL to the address that gives no redirect']];
+        yield 'an error page' => [$page + ['status' => 500], ['the server answered 500', 'Read the log of the Mothtrap server and of its proxy.']];
+        yield 'a page' => [$page + ['status' => 200], ['the answer 200 is not from Mothtrap', 'MOTHTRAP_URL is the address of another web server or of a login page.']];
+        yield 'a page with the status of Mothtrap' => [$page + ['status' => 202], ['the answer 202 is not from Mothtrap', 'MOTHTRAP_URL is the address of another web server or of a login page.']];
+        yield 'a firewall' => [$page + ['status' => 403], ['the answer 403 has no Mothtrap error code', 'A proxy or a firewall stops the request.']];
+        yield 'a wrong path' => [$page + ['status' => 404], ['the answer 404 has no Mothtrap error code', 'The server is older than v0.4.0, or MOTHTRAP_URL is wrong.']];
+        yield 'an unusual status' => [$page + ['status' => 409], ['The server answered 409. The SDK dropped the batch.', 'Make sure that MOTHTRAP_URL is correct']];
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public static function requests(): array

@@ -9,6 +9,7 @@ use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Level;
 use Mothtrap\Options;
+use Mothtrap\Transport\HttpTransport;
 use Mothtrap\Transport\MemoryStateStore;
 use Mothtrap\Transport\SendResult;
 
@@ -33,16 +34,27 @@ final class TestCommand extends Command
         }
 
         // The command does not turn on an SDK that the app turned off (audit P14).
-        if (! filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+        if (! ClientFactory::isTurnedOn($config)) {
             $this->error('MOTHTRAP_ENABLED is false, so the SDK sends nothing. Set MOTHTRAP_ENABLED=true, then run php artisan config:clear.');
 
             return self::FAILURE;
         }
 
+        $exitCode = $this->sendTest($config);
+        $this->printStateOfApp();
+
+        return $exitCode;
+    }
+
+    /**
+     * @param  array<mixed>  $config
+     */
+    private function sendTest(array $config): int
+    {
         $logged = [];
         $options = ClientFactory::options($this->laravel, $config);
-        // A fresh state: the test sends also when an earlier refusal turned
-        // off the app client. One request, with no retry.
+        // A fresh state: the test sends also in an outage pause of the app,
+        // and also when an earlier refusal turned off the app client.
         $options['state_store'] = new MemoryStateStore();
         $options['mode'] = 'request';
         $options['sample_rate'] = 1.0;
@@ -76,14 +88,18 @@ final class TestCommand extends Command
         }
 
         if ($result->status === null) {
-            $this->error('The request did not reach the server: ' . (string) $result->message);
+            $this->error(sprintf('The server gave no answer in %.2f seconds: %s', $result->seconds, (string) $result->message));
             $this->line('Make sure that MOTHTRAP_URL is correct and that this server can reach it.');
+            $this->line('The app keeps working. It drops its events until the server answers again.');
 
             return self::FAILURE;
         }
 
-        $this->line(sprintf('The server answered %d.', $result->status));
-        if ($result->ok()) {
+        $this->line(sprintf('The server answered %d in %.2f seconds.', $result->status, $result->seconds));
+        if ($result->seconds > HttpTransport::SLOW_SECONDS) {
+            $this->warn(sprintf('The server is slow. When a send needs more than %d second, the app stops its sends for a short time and drops the events.', HttpTransport::SLOW_SECONDS));
+        }
+        if ($result->ok() && $result->items !== []) {
             $this->info(sprintf('The server accepted %d of %d items.', $result->accepted(), count($result->ids)));
             $this->line('Exception event id: ' . (string) $exceptionId);
             $this->line('Message event id: ' . (string) $messageId);
@@ -94,13 +110,39 @@ final class TestCommand extends Command
             return self::SUCCESS;
         }
 
-        $this->error(sprintf('The server refused the test with %d %s.', $result->status, (string) $result->code));
+        if ($result->code !== null) {
+            $this->error(sprintf('The server refused the test with %d %s.', $result->status, $result->code));
+        } else {
+            $this->error('Mothtrap did not get the test.');
+            $cause = $client->state()->waitFor('event')['cause'] ?? ServerAnswer::cause($logged);
+            $this->line('Cause: ' . rtrim($cause, '.') . '.');
+        }
         if ($result->message !== null) {
             $this->line($result->message);
         }
-        $this->line(self::fix($result->code, $result->status));
+        foreach ($result->items as $item) {
+            $error = is_array($item['error'] ?? null) ? $item['error'] : [];
+            $this->line('Item error: ' . implode(' ', array_filter([$error['code'] ?? null, $error['message'] ?? null], is_string(...))));
+        }
+        $this->line(ServerAnswer::fix($result->code, $result->status));
 
         return self::FAILURE;
+    }
+
+    /**
+     * The test has its own state, so it can pass while the app sends nothing.
+     * The command reads the state of the app and does not change it.
+     */
+    private function printStateOfApp(): void
+    {
+        $wait = $this->laravel->make(Client::class)->state()->waitFor('event');
+        if ($wait !== null) {
+            $this->warn(sprintf('The app sends nothing until %s UTC, and it drops its events.', gmdate('Y-m-d H:i:s', (int) ceil($wait['until']))));
+            $this->line(sprintf('Cause: %s, %s. This test does not end the wait.', $wait['kind'], $wait['cause']));
+        }
+        if (empty($this->laravel->make('config')->get('mothtrap.cache_store'))) {
+            $this->line('This command sees only the send state of its own user. If PHP-FPM or a worker runs as another user, it has its own state.');
+        }
     }
 
     /**
@@ -110,22 +152,5 @@ final class TestCommand extends Command
     private static function withoutUserInfo(string $url): string
     {
         return (string) preg_replace('#^([a-z][a-z0-9+.\-]*://)[^/@]*@#i', '$1', $url);
-    }
-
-    private static function fix(?string $code, int $status): string
-    {
-        return match ($code) {
-            'missing_key', 'malformed_key' => 'Set MOTHTRAP_KEY to the server key of the project. It starts with mts_, or with rbs_ for a key from before the rename.',
-            'invalid_key' => 'Copy the current server key from the Keys page of the project.',
-            'key_disabled' => 'Turn the key on in the Keys page, or use another key.',
-            'key_in_query' => 'Remove the key from MOTHTRAP_URL. The SDK sends it in a header.',
-            'server_key_in_browser' => 'A proxy added an Origin header. A server key cannot send from a browser.',
-            'unknown_version' => 'The server is older than v0.4.0. Upgrade the server.',
-            'rate_limited', 'spool_full', 'too_many_failures' => 'Wait for the time in Retry-After, then try again.',
-            'no_item_accepted' => 'Read the item errors of the answer. The server refused each item.',
-            default => $status === 404
-                ? 'The server is older than v0.4.0, or MOTHTRAP_URL is wrong.'
-                : 'Read the answer of the server above.',
-        };
     }
 }

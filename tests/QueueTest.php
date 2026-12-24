@@ -38,7 +38,8 @@ final class QueueTest extends TestCase
     {
         dispatch(new FirstJob());
         dispatch(new SecondJob());
-        $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1])->run();
+        // The worker stops above its memory limit, and the test process can use more than 128 MB.
+        $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1, '--memory' => 1024])->run();
 
         // The worker sends without a manual flush.
         $events = $this->transport->events();
@@ -63,7 +64,7 @@ final class QueueTest extends TestCase
     public function test_a_passing_job_has_its_context_and_the_scope_ends_after_it(): void
     {
         dispatch(new PassingJob());
-        $this->artisan('queue:work', ['--stop-when-empty' => true])->run();
+        $this->artisan('queue:work', ['--stop-when-empty' => true, '--memory' => 1024])->run();
         $this->client()->captureMessage('after the worker');
         $events = $this->sentEvents();
 

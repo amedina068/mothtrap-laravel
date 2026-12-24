@@ -24,10 +24,28 @@ use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Options;
+use Mothtrap\Transport\MemoryStateStore;
 use Orchestra\Testbench\Foundation\Application as Testbench;
 
 $driver = $argv[1] ?? '';
 $scenario = $argv[2] ?? '';
+
+// The package keeps the outage pause in the temporary folder. Each run gets a
+// new one, so it never sees the pause of an earlier run. The child processes
+// of a run share it. PHP reads TMPDIR one time, so this comes first.
+if (getenv('MOTHTRAP_DRIVER_FOLDER') === false) {
+    $folder = '/tmp/mothtrap-contract-' . bin2hex(random_bytes(8));
+    mkdir($folder, 0o700);
+    putenv('MOTHTRAP_DRIVER_FOLDER=' . $folder);
+    putenv('TMPDIR=' . $folder);
+    register_shutdown_function(static function () use ($folder): void {
+        // The SDK sends at shutdown too. So this function runs after it.
+        register_shutdown_function(static function () use ($folder): void {
+            $paths = [...glob($folder . '/*/*') ?: [], ...glob($folder . '/*') ?: [], $folder];
+            array_map(static fn(string $path): bool => is_dir($path) ? rmdir($path) : unlink($path), $paths);
+        });
+    });
+}
 require __DIR__ . '/../' . basename($driver) . '/vendor/autoload.php';
 
 final class FirstJob implements ShouldQueue
@@ -64,6 +82,7 @@ function env_set(string $name, string $value): void
 
 // The settings of the scenario. The config file of the package reads them.
 env_set('APP_ENV', 'production');
+$pause = getenv('MOTHTRAP_OUTAGE_PAUSE_MS');
 env_set('MOTHTRAP_KEY', (string) getenv('MOTHTRAP_SERVER_KEY'));
 $errorLog = tempnam(sys_get_temp_dir(), 'mothtrap-driver-');
 ini_set('error_log', (string) $errorLog);
@@ -75,9 +94,12 @@ match ($scenario) {
 };
 
 $app = Testbench::create(
-    resolvingCallback: static function ($app) use ($scenario): void {
-        $app->booting(static function () use ($app, $scenario): void {
+    resolvingCallback: static function ($app) use ($scenario, $pause): void {
+        $app->booting(static function () use ($app, $scenario, $pause): void {
             $config = $app['config'];
+            if ($pause !== false) {
+                $config->set('mothtrap.outage_pause', (int) $pause / 1000);
+            }
             $config->set('app.debug', false);
             $config->set('cache.default', 'array');
             $config->set('database.default', 'testing');
@@ -128,6 +150,70 @@ function driver_flush(): void
 {
     app(Client::class)->flush();
 }
+
+/**
+ * Sends each message with one capture and one flush.
+ */
+function driver_send(string ...$messages): void
+{
+    foreach ($messages as $message) {
+        Mothtrap::captureMessage($message);
+        driver_flush();
+    }
+}
+
+/**
+ * Captures messages, then flushes one time.
+ *
+ * @return array{captured: int, app_ms: int}
+ */
+function driver_capture_many(int $count): array
+{
+    $started = hrtime(true);
+    for ($n = 1; $n <= $count; $n++) {
+        Mothtrap::captureMessage('Limit ' . $n);
+    }
+    driver_flush();
+
+    return ['captured' => $count, 'app_ms' => intdiv(hrtime(true) - $started, 1_000_000)];
+}
+
+function driver_wait_for_the_pause(): void
+{
+    usleep(((int) getenv('MOTHTRAP_OUTAGE_PAUSE_MS') + 500) * 1000);
+}
+
+/**
+ * Starts one app for each message, all at the same time.
+ */
+function driver_send_from_processes(string $driver, string ...$messages): void
+{
+    $processes = [];
+    foreach ($messages as $message) {
+        $process = proc_open([PHP_BINARY, __FILE__, $driver, '__shared_process', $message], [1 => STDERR], $pipes);
+        if ($process === false) {
+            throw new RuntimeException('Cannot start a process.');
+        }
+        $processes[] = $process;
+    }
+    $codes = array_map(proc_close(...), $processes);
+    if (array_filter($codes) !== []) {
+        throw new RuntimeException('A process failed. The exit codes are ' . implode(', ', $codes) . '.');
+    }
+}
+
+$pausedSteps = static function () use (&$output): void {
+    driver_send('outage first');
+    $started = hrtime(true);
+    driver_send('outage paused 1', 'outage paused 2', 'outage paused 3');
+    $output['paused_ms'] = intdiv(hrtime(true) - $started, 1_000_000);
+};
+
+$recoverySteps = static function (): void {
+    driver_send('outage first', 'outage paused 1');
+    driver_wait_for_the_pause();
+    driver_send('outage back 1', 'outage back 2', 'outage back 3');
+};
 
 $scenarios = [
     'exception_basic' => static fn() => driver_http(Request::create('/contract/basic')),
@@ -299,6 +385,7 @@ $scenarios = [
                 $config['mode'] = 'request';
                 $options = ClientFactory::options($app, $config);
                 $options['logger'] = static function (): void {};
+                $options['state_store'] = new MemoryStateStore();
                 $client = new Client(new Options($options));
                 $client->captureMessage('Never throws ' . $name);
                 $client->flush();
@@ -309,6 +396,49 @@ $scenarios = [
         }
         $output['timeout_ms'] = 2000;
         $output['cases'] = $cases;
+    },
+    'outage_pause' => $pausedSteps,
+    'outage_proxy_error' => $pausedSteps,
+    'app_path_slow_server' => $pausedSteps,
+    'outage_recovery' => $recoverySteps,
+    'outage_html_answer' => $recoverySteps,
+    'outage_redirect' => $recoverySteps,
+    'outage_key_refused' => $recoverySteps,
+    'outage_large_answer' => $recoverySteps,
+    'outage_retry_after' => $recoverySteps,
+    'outage_probe' => static function (): void {
+        driver_send('outage first');
+        driver_wait_for_the_pause();
+        driver_send('outage probe', 'outage paused 1', 'outage paused 2');
+    },
+    'outage_foreign_refusal' => static function (): void {
+        driver_send('outage first', 'outage paused 1');
+        driver_wait_for_the_pause();
+        driver_send('outage probe', 'outage paused 2');
+        driver_wait_for_the_pause();
+        driver_send('outage back');
+    },
+    'outage_shared_pause' => static function () use (&$output, $driver): void {
+        $numbers = range(1, 4);
+        driver_send_from_processes($driver, 'outage first');
+        driver_send_from_processes($driver, ...array_map(static fn(int $n): string => 'outage paused ' . $n, $numbers));
+        driver_wait_for_the_pause();
+        driver_send_from_processes($driver, ...array_map(static fn(int $n): string => 'outage probe ' . $n, $numbers));
+        driver_wait_for_the_pause();
+        driver_send_from_processes($driver, 'outage back');
+        $output['processes'] = count($numbers);
+    },
+    '__shared_process' => static function () use ($argv): void {
+        driver_send($argv[3]);
+    },
+    'app_path_single_send' => static function (): void {
+        driver_send('Send me one time');
+    },
+    'app_path_time_limit' => static function () use (&$output): void {
+        $output = driver_capture_many(150) + $output;
+    },
+    'app_path_split_limit' => static function () use (&$output): void {
+        $output = driver_capture_many(10) + $output;
     },
 ];
 

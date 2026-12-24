@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Tests;
 use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Mothtrap\Laravel\Tests\Support\Schema;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 final class DeployCommandTest extends TestCase
 {
@@ -321,10 +322,86 @@ final class DeployCommandTest extends TestCase
         $this->noCheckout();
 
         $this->artisan('mothtrap:deploy')
-            ->expectsOutput('The deploy failed. The server does not accept deploy items. Deploys need Mothtrap server v0.6.0 or later (protocol 1.2). The server has protocol 1.1.')
-            ->assertExitCode(1);
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->expectsOutput('Cause: The server does not accept deploy items. Deploys need Mothtrap server v0.6.0 or later (protocol 1.2). The server has protocol 1.1.')
+            ->expectsOutput('The exit code is 0, so the deploy script continues. Use --strict to stop it.')
+            ->assertExitCode(0);
+        $this->artisan('mothtrap:deploy', ['--strict' => true])->assertExitCode(1);
 
-        self::assertCount(1, ReferenceServer::requests());
+        self::assertCount(2, ReferenceServer::requests());
+    }
+
+    protected function noServer($app): void
+    {
+        $this->override($app, ['mothtrap.url' => 'http://127.0.0.1:1'], true);
+    }
+
+    #[DefineEnvironment('noServer')]
+    public function test_a_server_that_does_not_answer_does_not_stop_the_deploy_script(): void
+    {
+        $this->noCheckout();
+
+        $this->artisan('mothtrap:deploy')
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->expectsOutputToContain('Cause: The deploy did not reach the server')
+            ->expectsOutput('To send this deploy again, run the same command: php artisan mothtrap:deploy.')
+            ->expectsOutputToContain('The server gave no answer in ')
+            ->expectsOutput('The exit code is 0, so the deploy script continues. Use --strict to stop it.')
+            ->assertExitCode(0);
+        $this->artisan('mothtrap:deploy', ['--strict' => true])
+            ->doesntExpectOutputToContain('The exit code is 0')
+            ->assertExitCode(1);
+    }
+
+    #[DefineEnvironment('newServer')]
+    public function test_a_server_with_an_error_does_not_stop_the_deploy_script_and_a_pause_does_not_stop_the_deploy(): void
+    {
+        ReferenceServer::faults([['status' => 503, 'code' => 'cannot_store', 'retryAfter' => 60]]);
+        $this->noCheckout();
+        $this->client()->state()->startPause();
+
+        $this->artisan('mothtrap:deploy')
+            ->expectsOutputToContain('The server answered 503 in ')
+            ->assertExitCode(0);
+        $this->artisan('mothtrap:deploy')
+            ->expectsOutputToContain('Mothtrap accepted the deploy')
+            ->assertExitCode(0);
+        $this->client()->state()->endPause();
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @param  list<string>  $lines
+     */
+    #[DefineEnvironment('newServer')]
+    #[DataProviderExternal(ReferenceServer::class, 'foreignAnswers')]
+    public function test_an_answer_that_is_not_from_mothtrap_prints_its_cause_and_the_fix(array $answer, array $lines): void
+    {
+        $this->noCheckout();
+        ReferenceServer::faults([$answer]);
+
+        $command = $this->artisan('mothtrap:deploy')
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->doesntExpectOutputToContain('[mothtrap]');
+        foreach ($lines as $line) {
+            $command->expectsOutputToContain($line);
+        }
+        $command->assertExitCode(0);
+    }
+
+    protected function keyWithSpace($app): void
+    {
+        $this->override($app, ['mothtrap.key' => 'mts_ 0123456789abcdef0123456789abcde'], true);
+    }
+
+    #[DefineEnvironment('keyWithSpace')]
+    public function test_a_malformed_key_is_a_mistake_of_the_setup(): void
+    {
+        $this->noCheckout();
+
+        $this->artisan('mothtrap:deploy')
+            ->expectsOutputToContain('The key has a space or a control character')
+            ->assertExitCode(1);
     }
 
     protected function newServer($app): void

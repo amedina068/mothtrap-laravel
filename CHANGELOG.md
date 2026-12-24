@@ -4,6 +4,55 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.6, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.
+
+### Breaking changes
+
+- The package requires `mothtrap/mothtrap-php` `^0.6.0`. Its CHANGELOG lists the breaking changes of 0.5.0 and 0.6.0. The package never retries, one send takes 2 seconds at most, and a failed or slow send starts an outage pause of 60 seconds that drops the events.
+- An object with the interface `JsonSerializable`, `Arrayable` or `Jsonable` in a log context, in `extra` or in a context becomes its class name, for example a DTO, an API resource or a `Fluent`. If the event needs the data, give the array, for example `$dto->toArray()`. Models, collections, paginators and UUID objects still give their data, but no accessor, no cast and no relation. An attribute with an accessor, a cast class or an `encrypted` cast gives a marker, for example `[Accessor]`. A model or a collection that hides data with its own code, for example its own `toArray()`, becomes its class name.
+- With no `cache_store`, the package keeps its state in private files, and not in the default cache store. Before, a Redis server that did not answer added 60 seconds to a request with an event. To share the state between several servers, set `MOTHTRAP_CACHE_STORE`.
+- `mothtrap:deploy` exits with code 0 when the server does not answer or refuses the deploy. It still exits with code 1 for a setup that a person must correct. The new option `--strict` gives code 1 in all these cases.
+- A job that calls `$this->fail()`, and a job that reaches its timeout, now make an event. Before, the package did not see them.
+- The package never loads the user. Before, it could make a query while it handled an error. When the app did not load the user, the event has only the id of the session, and the package does not call the resolver of `resolveUserUsing()`.
+- `EventContext::withoutSql()` is removed. The constructors of the classes in `Mothtrap\Laravel\Integrations` have new arguments.
+
+### Added
+
+- The configuration keys `outage_pause`, `max_buffer_items` and `max_buffer_bytes`.
+- `mothtrap:test` and `mothtrap:deploy` print the time of the answer, and warn when it is more than 1 second.
+- `mothtrap:test` prints a warning when the app is in an outage pause or when a refused key turned it off. The warning has the cause and the end time.
+
+### Fixed
+
+- The package sends after a queue job, never inside it. The queue removed the job, and the job timeout does not run. Before, a job with 120 warnings and a slow server reached its timeout, the worker stopped, and the job failed.
+- Under Octane, the package sends after the response. Before, each 50 events made the user wait.
+- After `exit()` or `dd()` under PHP-FPM, the user gets the response before the package sends.
+- `mothtrap:test` ignores an outage pause and an earlier refusal of the key.
+- An error in an event listener of the package goes to the PHP error log. Before, it could make a job fail.
+- The package works with `Model::shouldBeStrict()`. It reads only the attributes that the query loaded.
+- The breadcrumb of a cache key has no session id, no IP address and no hash.
+- The package removes the SQL from each exception message, log record, context, tag and breadcrumb, also when the text is in an object. Before, it did so only for a `QueryException`.
+- A log line runs no query and throws nothing. Before, a log context with models ran their accessors and relations, also in a healthy request and for a line that no channel keeps. The channel also formatted the full context, with no limit. With `Model::shouldBeStrict()`, that threw an exception into the app, also with `MOTHTRAP_ENABLED=false`.
+- With `MOTHTRAP_ENABLED=false`, the package does not read the release or make the `before_send` class, and the log channel reads no context.
+- A number as a cache key, for example `Cache::get(5)`, makes a breadcrumb. Before, the app got a `TypeError`. A queue connection with no name works too.
+- After the app catches the exception of `dispatchSync()`, its next events do not have the user, the tags, the contexts and the transaction of the job. Only the event of that exception object has them. The breadcrumbs of the job go to the code that called it.
+- The rules `dontReport`, `ShouldntReport` and `throttle()` apply to the exception of a scheduled task. Before, the package sent each one.
+- The package gets the exception of a scheduled task from the exception handler of Laravel. If your app has its own handler that does not call `parent::report()`, or that implements only the contract, the package gets no exception. The handler must then send the exception itself, or log it to the `mothtrap` channel. Before, the package sent a failed scheduled task also with such a handler.
+- If a queue job calls `Mothtrap::reset()`, the data that it sets later does not go into the next job of the worker.
+- If your code puts the exception of a sync job into a new exception, the event has the data of your code, for example the name and the id of the worker job. The exception chain shows the exception of the sync job. Before, the event had the data of the sync job.
+- The scrubber removes the values of sensitive options from a command line, for example `--password=x` and `--token x`. Before, a failed scheduled task sent them in the exception message, in the transaction and in `contexts.schedule`.
+- `mothtrap:test` and `mothtrap:deploy` print the cause and the fix for an answer that does not come from Mothtrap, for example a redirect or the page of a proxy. Before, they printed only the status.
+- `mothtrap:deploy` says that the release of the app is not affected when Mothtrap does not record the deploy. Before, it said "The deploy failed".
+- A log context with a text under the key `exception` keeps the text.
+- A command that another command calls does not send before the first command ends. A command that a web request calls with `Artisan::call()` does not send before the response.
+- A setup problem makes one line in an hour in the PHP error log of a web server. Before, each request wrote it.
+- The README gives an example with `MemoryTransport` that works. Before, the example had no effect, because the package makes its client before the test starts.
+
+### Changed
+
+- Tests: the contract suite and the schema tests use the `mothtrap-protocol` tag `protocol-v1.3.2`. The drivers `laravel-11`, `laravel-12` and `laravel-13` have the capabilities `app_path`, `outage_pause` and `shared_pause`, and pass 37 scenarios each. Before, they passed 22.
+- The branch alias of `main` is `0.5.x-dev`.
+
 ## [0.4.0] - 2026-12-22
 
 ### Changed

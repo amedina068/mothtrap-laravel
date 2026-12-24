@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Mothtrap\Client;
+use Mothtrap\Laravel\Integrations\FailureScopes;
 
 /**
  * The object behind the Mothtrap facade. It forwards each call to the client
@@ -19,11 +20,34 @@ final class MothtrapManager
     /** @var (Closure(Authenticatable): (array<string, mixed>|null))|null */
     private ?Closure $userResolver = null;
 
-    public function __construct(private readonly Client $client) {}
+    private readonly FailureScopes $failures;
+
+    public function __construct(private readonly Client $client)
+    {
+        $this->failures = new FailureScopes($client);
+    }
 
     public function client(): Client
     {
         return $this->client;
+    }
+
+    /**
+     * @internal
+     */
+    public function failures(): FailureScopes
+    {
+        return $this->failures;
+    }
+
+    /**
+     * Goes back to the base scope with no data. A daemon calls it at the start
+     * of each message, so an event has no data of the message before it.
+     */
+    public function reset(): void
+    {
+        $this->client->reset();
+        $this->failures->forget();
     }
 
     /**
