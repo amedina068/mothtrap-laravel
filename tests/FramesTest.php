@@ -182,6 +182,21 @@ final class FramesTest extends TestCase
         self::assertStringContainsString('$footer', $frame['context']['line']);
     }
 
+    public function test_a_view_cannot_name_another_file(): void
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'mothtrap');
+        file_put_contents($path, "<?php /**PATH /etc/passwd ENDPATH**/ ?>\n{{ \$value }}\n");
+        $view = $this->app->make('blade.compiler');
+        $view->compile($path);
+        $compiled = $view->getCompiledPath($path);
+        try {
+            self::assertSame($path, $this->framesOf(self::errorAt($compiled, 2))[0]['abs_path']);
+        } finally {
+            unlink($path);
+            unlink($compiled);
+        }
+    }
+
     public function test_a_file_with_a_hash_name_that_is_no_view_stays(): void
     {
         $file = sys_get_temp_dir() . '/' . md5('mothtrap') . '.php';

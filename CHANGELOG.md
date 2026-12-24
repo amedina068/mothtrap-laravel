@@ -12,7 +12,7 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
   - Exceptions of an anonymous class, and log lines of `Log::error($exception)`, because they have no path now.
   - Fatal errors with PHP 8.5, because they have their stack.
 - A frame of a compiled Blade view has the path and the line of the Blade file. Before, it had the path of the compiled file. If the package does not know the exact line, the frame has no line, and its source shows the compiled line.
-- An event with a `QueryException` has `contexts.database`: the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, it sends only the connection.
+- An event with a `QueryException` has `contexts.database`: the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, it sends only the connection. In SQLite, a text in double quotes also becomes `?`, except the name of a table.
 - An error in a Livewire request with one component has the transaction `livewire <component>` and `contexts.livewire`. Before, all the components had the transaction of the update route.
 - If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event.
 - The constructor of `MothtrapLogHandler` accepts a closure that gives the client, and has a fifth argument. A call with the arguments of 0.5.0 works as before.
@@ -28,7 +28,8 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 - An exception in `register()` of a service provider makes an event, and a log line there arrives. Before, both were lost, and the log line wrote an error of the log driver.
 - An anonymous class in the type of an exception does not show the path of its file.
-- `Log::error($exception)` has the frames of the exception. Its title has no path and no stack. The messages of the previous exceptions are in `extra.previous`.
+- `Log::error($exception)` has the frames of the exception. Its title has no path and no stack. The messages of the previous exceptions are in `extra.previous`. The package reads no file that only the text names.
+- The breadcrumb of a log line with the text of an exception has no stack and no arguments.
 - The PHP error log says "The SDK failed to start" for an error that is not in the configuration.
 - The README uses port 8080 for Mothtrap in Docker, and adds the log channel with `LOG_STACK`. It also says how a daemon sends its events.
 

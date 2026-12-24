@@ -17,6 +17,16 @@ final class SqlText
 {
     private const MAX_SQL = 256 * 1024;
 
+    /** A tag of PostgreSQL, for example body in "$body$". */
+    private const TAG = '[a-z_\x80-\xff][\w\x80-\xff]*+';
+
+    /**
+     * If no column has the name "x", SQLite reads "x" as a text. So a text in
+     * double quotes is a name only at the place of a table, or next to a dot.
+     * The words "distinct from" match first, because a value comes after them.
+     */
+    private const SQLITE_NAME = '\bdistinct\s++from\b|(?:\b(?:from|join|into|update|table)\s++|\.)"(?:[^"]++|"")*+"|"(?:[^"]++|"")*+"(?=\.["`\[a-z_*\x80-\xff])';
+
     /**
      * Laravel 11 and later write " (Connection: mysql, SQL: ...)". Older
      * versions write " (SQL: ...)".
@@ -49,7 +59,7 @@ final class SqlText
         $rules = [
             'mysql' => ['--(?=[\s\x00-\x1f]|\z)[^\n]*+|\#[^\n]*+', '`(?:[^`]++|``)*+`'],
             'pgsql' => ['--[^\n]*+', '"(?:[^"]++|"")*+"'],
-            'sqlite' => ['--[^\n]*+', '"(?:[^"]++|"")*+"|`(?:[^`]++|``)*+`|\[[^\]]*+\]'],
+            'sqlite' => ['--[^\n]*+', self::SQLITE_NAME . '|`(?:[^`]++|``)*+`|\[[^\]]*+\]'],
             'sqlsrv' => ['--[^\n]*+', '\[(?:[^\]]++|\]\])*+\]'],
         ];
         $driver = $driver === 'mariadb' ? 'mysql' : $driver;
@@ -60,21 +70,24 @@ final class SqlText
         [$comment, $name] = $rules[$driver];
         $text = '(?:(?<!\w)(?:[ebnx]|u&))?\'(?:[^\']++|\'\')*+\'';
         $text .= match ($driver) {
-            'mysql', 'sqlsrv' => '|"(?:[^"]++|"")*+"',
-            'pgsql' => '|(?<![\w$])(?<tag>\$(?:[a-z_]\w*+)?\$).*?\k<tag>',
-            default => '',
+            'mysql', 'sqlsrv', 'sqlite' => '|"(?:[^"]++|"")*+"',
+            'pgsql' => '|(?<![\w$\x80-\xff])(?<tag>\$(?:' . self::TAG . ')?\$).*?(?-i:\k<tag>)',
         };
         $number = '(?<![\w$\x80-\xff])(?:0x[\da-f]++|(?:\d[\d_]*+(?:\.\d*+)?|\.\d++)(?:e[+\-]?\d++)?)';
-        // The start of a text, a name or a comment that has no end.
-        $open = '[\'"`]|/\*' . ($driver === 'pgsql' ? '|(?<![\w$])\$(?:[a-z_]\w*+)?\$' : '') . (in_array($driver, ['sqlite', 'sqlsrv'], true) ? '|\[' : '');
+        // The start of a text, a name or a comment that has no end. In
+        // PostgreSQL, "$a$" after a letter or a digit is not certain.
+        $open = '[\'"`]|/\*' . ($driver === 'pgsql' ? '|\$(?:' . self::TAG . ')?\$' : '') . (in_array($driver, ['sqlite', 'sqlsrv'], true) ? '|\[' : '');
         $certain = true;
         $result = preg_replace_callback(
-            "~(?<comment>/\\*.*?\\*/|{$comment})|(?<name>{$name})|(?<value>{$text}|{$number})|(?<open>{$open})~si",
+            "~(?<comment>/\\*.*?\\*/|{$comment})|(?<name>{$name})|(?<value>{$text}|{$number})|(?<open>(?:{$open}).*+)~si",
             static function (array $match) use (&$certain): string {
                 if ($match['comment'] !== null) {
                     // PostgreSQL has comments in comments, MySQL runs "/*!", and
                     // the databases do not agree on a line that ends with "\r".
-                    $certain = $certain && preg_match('~^/\*!|.+/\*|^[-#].*\r.~s', $match['comment']) !== 1;
+                    $isBlock = str_starts_with($match['comment'], '/*');
+                    $certain = $certain && ! ($isBlock
+                        ? str_starts_with($match['comment'], '/*!') || strpos($match['comment'], '/*', 1) !== false
+                        : str_contains(substr($match['comment'], 0, -1), "\r"));
 
                     return ' ';
                 }
@@ -87,11 +100,6 @@ final class SqlText
             $sql,
             flags: PREG_UNMATCHED_AS_NULL,
         );
-        if ($driver === 'sqlite' && $result !== null) {
-            // If no column has the name "x", SQLite reads "x" as a text.
-            $certain = $certain && preg_match('~(?<!")\b(?:in|values|between)\s*+\(?\s*+"~i', $result) !== 1;
-            $result = preg_replace('~((?:[=<>]|\|\||(?<!")\b(?:like|glob|match|then|else))\s*+)"(?:[^"]++|"")*+"(?!\s*+\.)~i', '$1?', $result);
-        }
         $result = $certain && $result !== null ? preg_replace('~\?(?:\s*+,\s*+\?)+~', '?, ...', $result) : null;
 
         return $result === null ? null : substr(trim($result), 0, 8192);

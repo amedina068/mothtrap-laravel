@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Routing\Events\RouteMatched;
 use Mothtrap\Client;
+use Mothtrap\Laravel\Logging\ExceptionText;
 use Mothtrap\Level;
 use Throwable;
 
@@ -49,7 +50,9 @@ final class BreadcrumbIntegration
                 if (($data['exception'] ?? null) instanceof Throwable) {
                     $data['exception'] = $data['exception']::class;
                 }
-                $this->client->addBreadcrumb($event->message, 'log', 'default', Level::fromLogLevel($event->level), $data);
+                // The text of an exception has the arguments of its calls.
+                $message = ExceptionText::read($event->message)->message ?? $event->message;
+                $this->client->addBreadcrumb($message, 'log', 'default', Level::fromLogLevel($event->level), $data);
             }));
         }
 

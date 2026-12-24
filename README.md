@@ -190,13 +190,13 @@ Add a step after the deploy step. Use the same release as the app:
 
 An exception or a log line in `register()` of a service provider also makes an event. The package keeps it until the app starts, and does not load the config or the user earlier. If the app cannot start, the package sends it at the end of the process.
 
-A `QueryException` gives `contexts.database`: the name of the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, for example with a `\'` in a text or with an unknown database driver, the event has only the connection. An error in a Livewire component gives `contexts.livewire` and the transaction `livewire <component>`, when the request has only one component.
+A `QueryException` gives `contexts.database`: the name of the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, for example with a `\'` in a text or with an unknown database driver, the event has only the connection. In SQLite, a name in double quotes can be a text, so the package keeps only the names of the tables. An error in a Livewire component gives `contexts.livewire` and the transaction `livewire <component>`, when the request has only one component.
 
 A frame of a compiled Blade view has the path and the line of the Blade file. If the package does not know the exact line, the frame has no line, and its source shows the compiled line with a note. This occurs for a component tag on several lines, for the same expression two times in a file, and for some directives of your app.
 
 If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event. The same error in a cron job or a deploy script makes an event.
 
-If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event. `Log::error($exception)` gives a log event with the frames of the exception, and with no paths in its title. The messages of the previous exceptions are in `extra.previous`.
+If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event. `Log::error($exception)` gives a log event with the frames of the exception, and with no paths in its title. The messages of the previous exceptions are in `extra.previous`. A person can write a text that looks like an exception, for example in a form that your app logs. So the package reads the source of a file only if PHP already runs this file. In other cases, the event has no frames, and the lines of the stack are in `extra.stack` without the arguments. If the text has SQL, the title is the one of the database error, because a value in the SQL can look like the next exception. `report($exception)` has no such limit.
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 

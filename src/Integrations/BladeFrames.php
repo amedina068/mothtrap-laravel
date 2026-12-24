@@ -122,7 +122,8 @@ final class BladeFrames
     private static function place(string $compiled, int $line): ?array
     {
         $code = self::read($compiled);
-        if ($code === null || preg_match('~/\*\*PATH (.+?) ENDPATH\*\*/~', substr($code, -5000), $match) !== 1) {
+        // Only the last line comes from the compiler. The view can have the same text.
+        if ($code === null || preg_match('~<\?php /\*\*PATH ([^*]+) ENDPATH\*\*/ \?>\s*$~D', substr($code, -5000), $match) !== 1) {
             return null;
         }
 
