@@ -16,7 +16,6 @@ use Illuminate\Routing\Route;
 use Mothtrap\Client;
 use Mothtrap\Event\RequestCollector;
 use Mothtrap\Laravel\MothtrapManager;
-use Mothtrap\Scrubber;
 use Throwable;
 
 /**
@@ -38,7 +37,7 @@ final class EventContext
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
-        $this->cleaner = new EventCleaner(new Scrubber($this->client->options->scrubFields));
+        $this->cleaner = new EventCleaner();
     }
 
     public function register(Dispatcher $events): void

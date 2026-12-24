@@ -28,12 +28,25 @@ final class ClientFactory
         $config = is_array($config) ? $config : [];
 
         try {
+            // The options call code of the app: the release and before_send.
+            if (! self::isTurnedOn($config)) {
+                return new Client(new Options(['enabled' => false, 'release' => null]));
+            }
+
             return new Client(new Options(self::options($app, $config)));
         } catch (Throwable $error) {
             self::setupLogger($app)->setup('The configuration in config/mothtrap.php is not valid, so the SDK is off: ' . $error->getMessage());
 
             return new Client(new Options(['enabled' => false, 'release' => null]));
         }
+    }
+
+    /**
+     * @param  array<mixed>  $config
+     */
+    public static function isTurnedOn(array $config): bool
+    {
+        return filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN);
     }
 
     /**
@@ -64,7 +77,7 @@ final class ClientFactory
         $options = [
             'url' => $config['url'] ?? null,
             'key' => $config['key'] ?? null,
-            'enabled' => filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            'enabled' => self::isTurnedOn($config),
             'environment' => $config['environment'] ?? 'production',
             'release' => is_string($release) && $release !== '' ? $release : null,
             'sample_rate' => $config['sample_rate'] ?? 1.0,

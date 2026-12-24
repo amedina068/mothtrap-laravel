@@ -18,6 +18,7 @@ use Mothtrap\Laravel\Console\TestCommand;
 use Mothtrap\Laravel\Integrations\BreadcrumbIntegration;
 use Mothtrap\Laravel\Integrations\ConsoleIntegration;
 use Mothtrap\Laravel\Integrations\EventContext;
+use Mothtrap\Laravel\Integrations\FailureScopes;
 use Mothtrap\Laravel\Integrations\OctaneIntegration;
 use Mothtrap\Laravel\Integrations\QueueIntegration;
 use Mothtrap\Laravel\Integrations\SendGate;
@@ -63,10 +64,13 @@ final class MothtrapServiceProvider extends ServiceProvider
         $config = $this->config();
         $breadcrumbs = is_array($config['breadcrumbs'] ?? null) ? $config['breadcrumbs'] : [];
         $gate = new SendGate($client);
-        $queue = new QueueIntegration($this->app, $client, $gate, (bool) ($breadcrumbs['queue'] ?? true));
+        // The event gets the data of the job before EventContext cleans it.
+        $failures = new FailureScopes($client);
+        $failures->register();
+        $queue = new QueueIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['queue'] ?? true));
         (new EventContext($this->app, $manager, $gate))->register($events);
         $queue->register($events);
-        (new ConsoleIntegration($this->app, $client, $gate, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
+        (new ConsoleIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
         (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
         (new OctaneIntegration($client, $gate, $queue, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
 

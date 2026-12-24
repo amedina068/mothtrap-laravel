@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
-use JsonSerializable;
 use Mothtrap\Scope;
 use PDOException;
 use Stringable;
@@ -64,14 +64,7 @@ final class EventDataTest extends TestCase
     public function test_an_object_with_the_sql_in_its_text_goes_out_without_the_sql(): void
     {
         $error = self::queryException();
-        $json = new class ($error->getMessage()) implements JsonSerializable {
-            public function __construct(private readonly string $text) {}
-
-            public function jsonSerialize(): array
-            {
-                return ['reason' => $this->text];
-            }
-        };
+        $list = new Collection(['reason' => $error->getMessage()]);
         $public = new class ($error->getMessage()) implements Stringable {
             public function __construct(public string $text) {}
 
@@ -80,16 +73,16 @@ final class EventDataTest extends TestCase
                 return $this->text;
             }
         };
-        Log::error('With objects', ['error' => $error, 'json' => $json, 'public' => $public, 'deep' => ['list' => [$error]]]);
+        Log::error('With objects', ['error' => $error, 'json' => $list, 'public' => $public, 'deep' => ['list' => [$error]]]);
         Log::error('With a placeholder: {error} {public}', ['error' => $error, 'public' => $public]);
         $this->client()->configureScope(static fn(Scope $scope) => $scope
             ->setExtra('error', $error)
-            ->setContext('import', ['error' => $error, 'json' => $json])
+            ->setContext('import', ['error' => $error, 'json' => $list])
             ->setUser(['id' => 1, 'data' => ['error' => $error]])
             ->setTag('reason', $error->getMessage())
             ->setTransaction($error->getMessage())
             ->setFingerprint([$error->getMessage()]));
-        $this->client()->addBreadcrumb('A step', 'app', 'default', data: ['error' => $error, 'json' => $json]);
+        $this->client()->addBreadcrumb('A step', 'app', 'default', data: ['error' => $error, 'json' => $list]);
         Log::error('last');
 
         $events = $this->sentEvents();
@@ -120,20 +113,5 @@ final class EventDataTest extends TestCase
         self::assertSame('[32 more items]', $object['contexts']['import']['long'][98]);
         self::assertStringEndsWith(' more items]', end($object['extra']['objects']));
         self::assertSame(130, count($object['extra']['objects']) - 1 + (int) substr(end($object['extra']['objects']), 1));
-    }
-
-    public function test_the_code_of_an_object_runs_one_time_for_each_copy(): void
-    {
-        $object = new class implements JsonSerializable {
-            public int $calls = 0;
-
-            public function jsonSerialize(): array
-            {
-                return ['calls' => ++$this->calls];
-            }
-        };
-        $this->client()->captureMessage('With an object', fields: ['extra' => ['object' => $object]]);
-
-        self::assertSame(1, $object->calls);
     }
 }

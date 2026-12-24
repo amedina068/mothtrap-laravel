@@ -34,7 +34,7 @@ final class TestCommand extends Command
         }
 
         // The command does not turn on an SDK that the app turned off (audit P14).
-        if (! filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN)) {
+        if (! ClientFactory::isTurnedOn($config)) {
             $this->error('MOTHTRAP_ENABLED is false, so the SDK sends nothing. Set MOTHTRAP_ENABLED=true, then run php artisan config:clear.');
 
             return self::FAILURE;

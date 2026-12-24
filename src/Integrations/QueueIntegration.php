@@ -17,6 +17,7 @@ use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Queue\Jobs\SyncJob;
 use Mothtrap\Client;
 use Mothtrap\Level;
+use Mothtrap\Scope;
 use Throwable;
 
 /**
@@ -31,18 +32,20 @@ use Throwable;
  * When a job throws, the scope stays until the next job starts. So the
  * exception handler, which reports the exception after the JobFailed event,
  * still sees the job data. A sync job that throws gives control back to the
- * code that started it, so only its scope stays. Its hold of the send ends,
- * because a long command can catch the exception and continue.
+ * code that started it, and that code can catch the exception and continue. So
+ * its scope and its hold of the send end, and FailureScopes keeps the scope
+ * for the event of the exception.
  */
 final class QueueIntegration
 {
-    /** @var list<array{job: Job, holds: bool, thrown: bool, failure: Throwable|null}> */
+    /** @var list<array{job: Job, scope: Scope, thrown: Throwable|null, failure: Throwable|null}> */
     private array $jobs = [];
 
     public function __construct(
         private readonly Container $app,
         private readonly Client $client,
         private readonly SendGate $gate,
+        private readonly FailureScopes $failures,
         private readonly bool $breadcrumbs = true,
     ) {}
 
@@ -50,7 +53,7 @@ final class QueueIntegration
     {
         $this->client->addIntegration('queue');
         $events->listen(JobProcessing::class, $this->gate->listener(function (JobProcessing $event): void {
-            while ($this->jobs !== [] && $this->jobs[count($this->jobs) - 1]['thrown']) {
+            while ($this->jobs !== [] && $this->jobs[count($this->jobs) - 1]['thrown'] !== null) {
                 $this->endJob();
             }
             $this->startJob($event->job, $event->connectionName);
@@ -60,8 +63,13 @@ final class QueueIntegration
                 $this->client->addBreadcrumb('Failed ' . $event->job->resolveName(), 'queue.job', 'default', Level::Error);
             }
             $index = $this->find($event->job);
-            if ($index !== null && ! $this->jobs[$index]['thrown']) {
+            if ($index === null) {
+                return;
+            }
+            if ($this->jobs[$index]['thrown'] === null) {
                 $this->jobs[$index]['failure'] = $event->exception;
+            } elseif ($event->job instanceof SyncJob) {
+                $this->endJobsFrom($index);
             }
         }));
         $events->listen(JobExceptionOccurred::class, $this->gate->listener(function (JobExceptionOccurred $event): void {
@@ -69,18 +77,22 @@ final class QueueIntegration
             if ($index === null) {
                 return;
             }
-            $job = $this->jobs[$index];
-            if ($event->job instanceof SyncJob && $job['holds']) {
-                $job['holds'] = false;
-                $this->gate->open();
+            $scope = $this->jobs[$index]['scope'];
+            $this->jobs[$index]['thrown'] = $event->exception;
+            if (! $event->job instanceof SyncJob) {
+                return;
             }
-            $job['thrown'] = true;
-            array_splice($this->jobs, $index, 1, [$job]);
+            $this->failures->keep($event->exception, $scope);
+            // Laravel then calls the failed() method of the job and fires
+            // JobFailed. It does not when the job already failed or is deleted.
+            if ($event->job->hasFailed() || $event->job->isDeleted()) {
+                $this->endJobsFrom($index);
+            }
         }));
         $events->listen(JobProcessed::class, $this->gate->listener(function (JobProcessed $event): void {
             $index = $this->find($event->job);
-            while ($index !== null && count($this->jobs) > $index) {
-                $this->endJob();
+            if ($index !== null) {
+                $this->endJobsFrom($index);
             }
         }));
         $events->listen(Looping::class, $this->gate->listener(function (): void {
@@ -100,12 +112,25 @@ final class QueueIntegration
         }
     }
 
-    private function startJob(Job $job, string $connection): void
+    /**
+     * Ends this job and the jobs that it started.
+     */
+    private function endJobsFrom(int $index): void
     {
-        $this->jobs[] = ['job' => $job, 'holds' => true, 'thrown' => false, 'failure' => null];
+        while (count($this->jobs) > $index) {
+            $this->endJob();
+        }
+    }
+
+    /**
+     * @param  mixed  $connection  The name of the connection. The app can use a number, or a queue with no name.
+     */
+    private function startJob(Job $job, mixed $connection): void
+    {
         $this->gate->close();
         $scope = $this->client->pushScope();
-        $name = $job->resolveName();
+        $this->jobs[] = ['job' => $job, 'scope' => $scope, 'thrown' => null, 'failure' => null];
+        $name = (string) $job->resolveName();
         $context = [
             'name' => $name,
             'queue' => $job->getQueue(),
@@ -133,14 +158,12 @@ final class QueueIntegration
             return;
         }
         try {
-            if (! $job['thrown'] && $job['failure'] !== null) {
+            if ($job['thrown'] === null && $job['failure'] !== null) {
                 $this->captureFailure($job['failure']);
             }
         } finally {
             $this->client->popScope();
-            if ($job['holds']) {
-                $this->gate->open();
-            }
+            $this->gate->open();
         }
     }
 

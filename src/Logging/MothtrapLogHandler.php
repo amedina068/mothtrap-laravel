@@ -32,20 +32,34 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
      * The handler says yes to each record. Laravel 12 and later fire the
      * MessageLogged event only for a record that a handler takes, and the
      * log breadcrumbs come from that event. A record below the level of the
-     * channel makes no event.
+     * channel makes no event. When the SDK is off, only the level counts.
      */
     public function isHandling(LogRecord $record): bool
     {
-        return true;
+        return $this->client->isEnabled() || parent::isHandling($record);
     }
 
+    /**
+     * The parent class formats the record, but nothing reads that text. The
+     * format reads the full context with no limit and runs code of the app, so
+     * a query or an exception can occur there. A processor of the app runs as
+     * in each other handler.
+     */
     public function handle(LogRecord $record): bool
     {
-        if (! $this->getLevel()->includes($record->level)) {
+        if (! $this->client->isEnabled() || ! $this->getLevel()->includes($record->level)) {
             return false;
         }
+        if ($this->processors !== []) {
+            $record = $this->processRecord($record);
+        }
+        try {
+            $this->write($record);
+        } catch (Throwable $error) {
+            $this->client->logger()->error('The log channel failed: ' . $error->getMessage());
+        }
 
-        return parent::handle($record);
+        return ! $this->getBubble();
     }
 
     protected function write(LogRecord $record): void
@@ -60,7 +74,8 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         }
 
         $fields = ['logger' => $this->channel];
-        $extra = array_merge($record->extra, $context);
+        // With no extra data, the array of the app is not copied.
+        $extra = $record->extra === [] ? $context : array_merge($record->extra, $context);
         if ($extra !== []) {
             $fields['extra'] = $extra;
         }

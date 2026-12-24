@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2332bbf2dfdaa15afb098ed75384f3d4",
+    "content-hash": "e30762d13baca1239ba836f16710aef4",
     "packages": [
         {
             "name": "brick/math",
@@ -2577,13 +2577,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "e5812c23511fbba74311b89e14df1f403c0ae99d"
+                "reference": "45b136ba245aa0885d99cedc0b645e0f86431342"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
-                "mothtrap/mothtrap-php": "^0.5.0",
+                "mothtrap/mothtrap-php": "^0.6.0",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -2647,7 +2647,7 @@
                 }
             ],
             "description": "The Laravel SDK of Mothtrap, a self-hosted error tracker. It reports exceptions, logs, failed jobs and failed commands with the Mothtrap ingest protocol v1.",
-            "homepage": "https://github.com/amedina068/mothtrap-laravel",
+            "homepage": "https://mothtrap.amedina.me",
             "keywords": [
                 "error-tracking",
                 "errors",
@@ -2669,16 +2669,16 @@
         },
         {
             "name": "mothtrap/mothtrap-php",
-            "version": "v0.5.0",
+            "version": "v0.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/mothtrap-php.git",
-                "reference": "0ac174272522ff3f2fce20b332562a7d3d3b77ea"
+                "reference": "76c62c9c4a94004561e3f3578c2714f571261516"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/0ac174272522ff3f2fce20b332562a7d3d3b77ea",
-                "reference": "0ac174272522ff3f2fce20b332562a7d3d3b77ea",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/76c62c9c4a94004561e3f3578c2714f571261516",
+                "reference": "76c62c9c4a94004561e3f3578c2714f571261516",
                 "shasum": ""
             },
             "require": {
@@ -2686,11 +2686,16 @@
                 "php": "^8.2"
             },
             "require-dev": {
+                "illuminate/database": "^11.0 || ^12.0 || ^13.0",
+                "illuminate/pagination": "^11.0 || ^12.0 || ^13.0",
+                "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "laravel/pint": "^1.18",
                 "opis/json-schema": "^2.4",
                 "opis/string": "^2.1",
                 "phpstan/phpstan": "^2.1",
-                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0"
+                "phpunit/phpunit": "^11.5 || ^12.0 || ^13.0",
+                "ramsey/uuid": "^4.7",
+                "symfony/uid": "^6.4 || ^7.0 || ^8.0"
             },
             "suggest": {
                 "ext-curl": "The transport uses curl when it is present, else PHP streams.",
@@ -2700,7 +2705,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.3.x-dev"
+                    "dev-main": "0.6.x-dev"
                 }
             },
             "autoload": {
@@ -2719,7 +2724,7 @@
                 }
             ],
             "description": "The PHP SDK of Mothtrap, a self-hosted error tracker. It sends errors and log messages with the Mothtrap ingest protocol v1.",
-            "homepage": "https://github.com/amedina068/mothtrap-php",
+            "homepage": "https://mothtrap.amedina.me",
             "keywords": [
                 "error-tracking",
                 "errors",
@@ -2733,7 +2738,7 @@
                 "issues": "https://github.com/amedina068/mothtrap-php/issues",
                 "source": "https://github.com/amedina068/mothtrap-php"
             },
-            "time": "2026-12-23T23:27:35+00:00"
+            "time": "2026-12-24T02:29:15+00:00"
         },
         {
             "name": "nesbot/carbon",

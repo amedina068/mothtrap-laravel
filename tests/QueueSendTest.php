@@ -8,6 +8,7 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Laravel\Tests\Support\CountingCacheStore;
 use Mothtrap\Laravel\Tests\Support\ProbeTransport;
@@ -197,6 +199,112 @@ final class QueueSendTest extends TestCase
         $this->client()->captureMessage('after the worker');
         $this->client()->flush();
         self::assertArrayNotHasKey('job', $this->probe->events()[1]['contexts']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function eventOf(string $message): array
+    {
+        foreach ($this->probe->events() as $event) {
+            if (in_array($message, [$event['message']['formatted'] ?? null, $event['exceptions'][0]['message'] ?? null], true)) {
+                return $event;
+            }
+        }
+        self::fail('No event has the message ' . $message);
+    }
+
+    #[DefineEnvironment('requestMode')]
+    public function test_only_the_exception_of_a_caught_sync_job_has_the_data_of_the_job(): void
+    {
+        $this->script('fails', static function (): never {
+            Mothtrap::getScope()->setTag('in_job', 'yes');
+            Mothtrap::addBreadcrumb('a step of the job');
+            throw new RuntimeException('the job');
+        });
+        Route::get('/caught', static function (): never {
+            Mothtrap::addBreadcrumb('a step of the request');
+            try {
+                ScriptedJob::dispatchSync('fails');
+            } catch (RuntimeException $caught) {
+            }
+            Log::warning('after the job');
+            report(new RuntimeException('wrapped', 0, new RuntimeException('middle', 0, $caught)));
+            report($caught);
+            throw new RuntimeException('the request');
+        });
+        $this->get('/caught')->assertStatus(500);
+
+        foreach (['after the job', 'the request'] as $message) {
+            $event = $this->eventOf($message);
+            self::assertSame('GET /caught', $event['transaction']);
+            self::assertArrayNotHasKey('job', $event['contexts']);
+            self::assertArrayNotHasKey('tags', $event);
+            self::assertContains('a step of the request', array_column($event['breadcrumbs'], 'message'));
+        }
+        foreach (['the job', 'wrapped'] as $message) {
+            $event = $this->eventOf($message);
+            self::assertSame(ScriptedJob::class, $event['transaction']);
+            self::assertSame('sync', $event['contexts']['job']['connection']);
+            self::assertSame(['in_job' => 'yes'], $event['tags']);
+            self::assertSame(['Processing ' . ScriptedJob::class, 'a step of the job', 'Failed ' . ScriptedJob::class], array_column($event['breadcrumbs'], 'message'));
+            self::assertSame('GET', $event['request']['method']);
+        }
+    }
+
+    public function test_an_event_of_the_failed_method_of_a_sync_job_has_the_data_of_the_job(): void
+    {
+        $this->script('fails', static fn() => throw new RuntimeException('the job'));
+        ScriptedJob::$failed = static fn() => Log::warning('in failed()');
+        try {
+            ScriptedJob::dispatchSync('fails');
+        } catch (RuntimeException) {
+        }
+        Log::warning('after the job');
+        $this->client()->flush();
+
+        self::assertSame(ScriptedJob::class, $this->eventOf('in failed()')['transaction']);
+        self::assertArrayNotHasKey('transaction', $this->eventOf('after the job'));
+    }
+
+    public function test_a_sync_job_that_fails_or_is_deleted_before_it_throws_ends_too(): void
+    {
+        $this->script('fails', static function (ScriptedJob $job): never {
+            $job->fail(new RuntimeException('failed by hand'));
+            throw new RuntimeException('and thrown');
+        });
+        $this->script('deleted', static function (ScriptedJob $job): never {
+            $job->delete();
+            throw new RuntimeException('deleted and thrown');
+        });
+        foreach (['fails', 'deleted'] as $name) {
+            try {
+                ScriptedJob::dispatchSync($name);
+            } catch (RuntimeException) {
+            }
+            Log::warning('after ' . $name);
+        }
+        $this->client()->flush();
+
+        foreach (['after fails', 'after deleted'] as $message) {
+            self::assertArrayNotHasKey('job', $this->eventOf($message)['contexts']);
+        }
+    }
+
+    public function test_a_queue_with_no_connection_name_and_a_job_with_a_number_as_its_name_work(): void
+    {
+        foreach ([null, 5] as $connection) {
+            $job = new SyncJob($this->app, (string) json_encode(['displayName' => 7, 'job' => 'x', 'data' => []]), $connection, 'default');
+            $this->app['events']->dispatch(new JobProcessing($connection, $job));
+            Log::warning('in the job');
+            $this->app['events']->dispatch(new JobProcessed($connection, $job));
+        }
+        $this->client()->flush();
+        $events = $this->probe->events();
+
+        self::assertCount(2, $events);
+        self::assertSame(['7', '7'], array_column($events, 'transaction'));
+        self::assertSame(5, $events[1]['contexts']['job']['connection']);
     }
 
     public function test_a_long_command_that_catches_the_failure_of_a_sync_job_still_sends(): void

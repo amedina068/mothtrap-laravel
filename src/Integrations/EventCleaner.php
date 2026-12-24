@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Database\QueryException;
-use Mothtrap\Scrubber;
 use Mothtrap\Serializer;
 
 /**
- * Removes the SQL of a database error and the secrets of a command line from
- * all the texts of an event. The scrubber of the core does not know these two.
+ * Removes the SQL of a database error from all the texts of an event. The
+ * scrubber of the core does not know this text.
  *
  * The app can put any value in the free-form data, for example 200,000 rows
  * or an exception object. So the class first makes a copy with the limits of
@@ -28,13 +27,6 @@ final class EventCleaner
      * 98 keys, the class name and the note "[7 more items]" stays the same.
      */
     private const COPY_KEYS = Serializer::MAX_KEYS - 2;
-
-    private readonly CommandLine $commandLine;
-
-    public function __construct(Scrubber $scrubber)
-    {
-        $this->commandLine = new CommandLine($scrubber);
-    }
 
     /**
      * @param  array<mixed>  $event
@@ -66,26 +58,21 @@ final class EventCleaner
         }
         foreach (['tags', 'fingerprint'] as $key) {
             if (is_array($event[$key] ?? null)) {
-                $event[$key] = array_map(fn(mixed $value): mixed => is_string($value) ? $this->text($value) : $value, $event[$key]);
+                $event[$key] = array_map(fn(mixed $value): mixed => is_string($value) ? SqlText::cutMessage($value) : $value, $event[$key]);
             }
         }
         if (is_string($event['transaction'] ?? null)) {
-            $event['transaction'] = $this->text($event['transaction']);
+            $event['transaction'] = SqlText::cutMessage($event['transaction']);
         }
 
         return $event;
-    }
-
-    private function text(string $text): string
-    {
-        return $this->commandLine->filter(SqlText::cutMessage($text));
     }
 
     private function exception(mixed $exception): mixed
     {
         if (is_array($exception) && is_string($exception['message'] ?? null)) {
             $isQuery = is_string($exception['type'] ?? null) && is_a($exception['type'], QueryException::class, true);
-            $exception['message'] = $this->text($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
+            $exception['message'] = SqlText::cutMessage($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
         }
 
         return $exception;
@@ -102,7 +89,7 @@ final class EventCleaner
     {
         foreach (['message', 'formatted', 'template'] as $key) {
             if (is_string($value[$key] ?? null)) {
-                $value[$key] = $this->text($value[$key]);
+                $value[$key] = SqlText::cutMessage($value[$key]);
             }
         }
         foreach (['data', 'params'] as $key) {
@@ -131,7 +118,7 @@ final class EventCleaner
     private function deep(mixed $value): mixed
     {
         if (is_string($value)) {
-            return $this->text($value);
+            return SqlText::cutMessage($value);
         }
 
         return is_array($value) ? array_map($this->deep(...), $value) : $value;
@@ -144,7 +131,7 @@ final class EventCleaner
     private static function isClean(mixed $value, int $depth, int &$nodes): bool
     {
         if (is_string($value)) {
-            return ! str_contains($value, 'SQL: ') && ! str_contains($value, '--');
+            return ! str_contains($value, 'SQL: ');
         }
         if (! is_array($value) || $depth === 0) {
             return ! is_object($value);

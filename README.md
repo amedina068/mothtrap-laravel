@@ -1,6 +1,6 @@
 # mothtrap-laravel
 
-Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the Laravel SDK of [Mothtrap](https://github.com/amedina068/mothtrap). It sends exceptions, log records, failed queue jobs and failed commands with the Mothtrap ingest protocol v1. It uses [`mothtrap/mothtrap-php`](https://github.com/amedina068/mothtrap-php).
+Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the Laravel SDK of [Mothtrap](https://mothtrap.amedina.me). It is on [Packagist](https://packagist.org/packages/mothtrap/mothtrap-laravel). It sends exceptions, log records, failed queue jobs and failed commands with the Mothtrap ingest protocol v1. It uses [`mothtrap/mothtrap-php`](https://packagist.org/packages/mothtrap/mothtrap-php).
 
 ## Support
 
@@ -168,15 +168,25 @@ Add a step after the deploy step. Use the same release as the app:
 |---|---|
 | The exception handler | The package adds a `reportable` callback. Laravel applies `dontReport`, `report()` and the throttle rules before the SDK sees the exception. |
 | The `mothtrap` log channel | Each record at or above the level of the channel. A record below the level becomes a breadcrumb. |
-| Queue jobs | A job that throws, a job that calls `$this->fail()`, and a job that reaches its timeout. The event has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. |
-| Console commands | A failed command has `contexts.command` and the command name as the transaction. A failed scheduled task is sent with `contexts.schedule`. |
+| Queue jobs | A job that throws, a job that calls `$this->fail()`, and a job that reaches its timeout. The event has `contexts.job` (name, id, queue, connection, attempts, max tries) and the job class as the transaction. Each job has its own scope, so the data of one job does not go into the next job. If your code catches the exception of `dispatchSync()`, only the event of that exception has the data of the job. |
+| Console commands | A failed command has `contexts.command` and the command name as the transaction. The exception of a failed scheduled task has `contexts.schedule`. Laravel applies `dontReport` and the throttle rules to it too. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
 The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context, tag and breadcrumb that has a copy of this text, for example a `DeadlockException` or an exception object in a log context. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
 
-A command line can have a secret, for example in the exception of a failed scheduled task. The package replaces the value of each option with a sensitive name with `[Filtered]`, for example `--password=x` and `--token x`. The words of `scrub_fields` apply too. The package cannot find a secret in an argument with no name, or in a short option such as `-px`.
+A command line can have a secret, for example in the exception of a failed scheduled task. The scrubber of `mothtrap-php` replaces the value of each option with a sensitive name with `[Filtered]`, for example `--password=x` and `--token x`. The words of `scrub_fields` apply too. The scrubber cannot find a secret in an argument with no name, or in a short option such as `-px`.
+
+A log line runs no query. The SDK reads the attributes of a model and the items of a collection or a paginator. It runs no accessor, no cast and no relation, and it does not read a `LazyCollection`. An attribute with an accessor, a cast class or an `encrypted` cast gives `[Accessor]`, `[Cast]` or `[Encrypted]`, because its database value can be private.
+
+An API resource, and a DTO with the interface `JsonSerializable`, `Arrayable` or `Jsonable`, give only the class name. A model or a collection with its own `toArray()`, `getHidden()` or a similar method also gives only the class name, because only your code knows which data is private. If the event needs the data of a DTO, give the array to the log:
+
+```php
+Log::warning('Order refused', ['order' => $dto->toArray()]);
+```
+
+The section [Objects in the data](https://github.com/amedina068/mothtrap-php#objects-in-the-data) of the README of `mothtrap-php` has all the types.
 
 Under Octane, each request, task and tick starts with `Client::reset()`: the base scope, with no data and no pushed scope.
 
@@ -376,10 +386,11 @@ Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
 
 2. If your app has `config/mothtrap.php`, add the new keys `outage_pause`, `max_buffer_items` and `max_buffer_bytes`. Without them, the package uses the defaults.
 3. In the same file, look at `cache_store`. With no value, the state is now in private files, and not in the default cache store. If you set `MOTHTRAP_CACHE_STORE`, read [The send state](#the-send-state).
-4. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
-5. If your app has its own `TransportInterface`, or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.5.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
-6. Run `php artisan config:cache`, then restart the workers: `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
-7. Run `php artisan mothtrap:test`.
+4. Look for log lines and `setContext()` or `setExtra()` calls with a DTO, an API resource, a `Fluent` or a model with its own `toArray()`. The event now has only the class name of these objects. If you need the data, give the array, for example `$dto->toArray()`.
+5. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
+6. If your app has its own `TransportInterface`, or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.5.0 and 0.6.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+7. Run `php artisan config:cache`, then restart the workers: `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
+8. Run `php artisan mothtrap:test`.
 
 A job that calls `$this->fail()` and a job that reaches its timeout now make an event. So Mothtrap can show issues that it did not show before.
 

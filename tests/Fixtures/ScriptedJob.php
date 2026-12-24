@@ -23,6 +23,9 @@ final class ScriptedJob implements ShouldQueue
 
     public static int $running = 0;
 
+    /** @var (Closure(): void)|null */
+    public static ?Closure $failed = null;
+
     public int $tries = 1;
 
     public int $timeout = 30;
@@ -40,8 +43,16 @@ final class ScriptedJob implements ShouldQueue
         }
     }
 
+    public function failed(): void
+    {
+        if (self::$failed !== null) {
+            (self::$failed)();
+        }
+    }
+
     public static function reset(): void
     {
+        self::$failed = null;
         self::$scripts = self::$runs = [];
         self::$running = 0;
     }

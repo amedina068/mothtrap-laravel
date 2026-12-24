@@ -9,9 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Mothtrap\Laravel\Integrations\CacheKey;
-use Mothtrap\Laravel\Integrations\CommandLine;
 use Mothtrap\Laravel\Integrations\SqlText;
-use Mothtrap\Scrubber;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use ReflectionClass;
 
@@ -59,6 +57,19 @@ final class BreadcrumbsTest extends TestCase
 
         self::assertSame(
             ['Cache written: cart:7', 'Cache hit: cart:7', 'Cache missed: cart:8', 'Cache forgotten: cart:7'],
+            array_column($this->crumbs(), 'message'),
+        );
+    }
+
+    public function test_a_cache_key_can_be_a_number(): void
+    {
+        Cache::put(5, 'x', 60);
+        Cache::get(5);
+        Cache::many([1, 2]);
+        Cache::forget(5);
+
+        self::assertSame(
+            ['Cache written: 5', 'Cache hit: 5', 'Cache missed: 1', 'Cache missed: 2', 'Cache forgotten: 5'],
             array_column($this->crumbs(), 'message'),
         );
     }
@@ -121,7 +132,6 @@ final class BreadcrumbsTest extends TestCase
             CacheKey::clean(...),
             SqlText::cutMessage(...),
             SqlText::cutQueryException(...),
-            (new CommandLine(new Scrubber()))->filter(...),
         ];
         // The limit of CacheKey::clean() hides its patterns, so read them alone.
         foreach ((new ReflectionClass(CacheKey::class))->getConstants() as $pattern) {
@@ -129,7 +139,7 @@ final class BreadcrumbsTest extends TestCase
                 $clean[] = static fn(string $text): int => (int) preg_match_all($pattern, $text);
             }
         }
-        self::assertGreaterThan(5, count($clean));
+        self::assertGreaterThan(4, count($clean));
         foreach ([':', '::', 'a:', '1:', ':g', 'a', '1', 'g', 'a1-', '.', '1.', '1.1.', ' ', "\n", '-', '--', ' --', ' --a', ' --a=', ' --token=', ' --token ', " --token '", " '--token='", ' "--token="', "'", '"', '\\', "\\'", ' (', ' (SQL: ', ' (Connection: ', ', SQL:', '=', ' --token=a"', " --token=a'"] as $part) {
             $text = str_repeat($part, intdiv(200_000, strlen($part)));
             foreach (['', 'x', '--token='] as $start) {

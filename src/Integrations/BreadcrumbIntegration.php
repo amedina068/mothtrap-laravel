@@ -112,8 +112,13 @@ final class BreadcrumbIntegration
         }
     }
 
-    private function cache(string $action, string $key): void
+    /**
+     * Laravel gives the key as the app wrote it, for example 5 in
+     * Cache::get(5) and Cache::many([5]).
+     */
+    private function cache(string $action, mixed $key): void
     {
+        $key = is_scalar($key) ? (string) $key : '';
         // The keys of CacheStateStore say nothing about the app.
         if (str_starts_with($key, 'mothtrap.')) {
             return;

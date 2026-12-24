@@ -10,7 +10,7 @@
             "homepage": "https://amedina.me"
         }
     ],
-    "homepage": "https://github.com/amedina068/mothtrap-laravel",
+    "homepage": "https://mothtrap.amedina.me",
     "support": {
         "issues": "https://github.com/amedina068/mothtrap-laravel/issues",
         "source": "https://github.com/amedina068/mothtrap-laravel"
@@ -20,7 +20,7 @@
         "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "monolog/monolog": "^3.0",
-        "mothtrap/mothtrap-php": "^0.5.0"
+        "mothtrap/mothtrap-php": "^0.6.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.4",

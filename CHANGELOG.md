@@ -4,11 +4,12 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
-A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.5, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.
+A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.6, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.
 
 ### Breaking changes
 
-- The package requires `mothtrap/mothtrap-php` `^0.5.0`. Its CHANGELOG lists its own breaking changes. The package never retries, one send takes 2 seconds at most, and a failed or slow send starts an outage pause of 60 seconds that drops the events.
+- The package requires `mothtrap/mothtrap-php` `^0.6.0`. Its CHANGELOG lists the breaking changes of 0.5.0 and 0.6.0. The package never retries, one send takes 2 seconds at most, and a failed or slow send starts an outage pause of 60 seconds that drops the events.
+- An object with the interface `JsonSerializable`, `Arrayable` or `Jsonable` in a log context, in `extra` or in a context becomes its class name, for example a DTO, an API resource or a `Fluent`. If the event needs the data, give the array, for example `$dto->toArray()`. Models, collections, paginators and UUID objects still give their data, but no accessor, no cast and no relation. An attribute with an accessor, a cast class or an `encrypted` cast gives a marker, for example `[Accessor]`. A model or a collection that hides data with its own code, for example its own `toArray()`, becomes its class name.
 - With no `cache_store`, the package keeps its state in private files, and not in the default cache store. Before, a Redis server that did not answer added 60 seconds to a request with an event. To share the state between several servers, set `MOTHTRAP_CACHE_STORE`.
 - `mothtrap:deploy` exits with code 0 when the server does not answer or refuses the deploy. It still exits with code 1 for a setup that a person must correct. The new option `--strict` gives code 1 in all these cases.
 - A job that calls `$this->fail()`, and a job that reaches its timeout, now make an event. Before, the package did not see them.
@@ -31,7 +32,12 @@ A Mothtrap server that is down or slow does not stop the app, a queue worker or 
 - The package works with `Model::shouldBeStrict()`. It reads only the attributes that the query loaded.
 - The breadcrumb of a cache key has no session id, no IP address and no hash.
 - The package removes the SQL from each exception message, log record, context, tag and breadcrumb, also when the text is in an object. Before, it did so only for a `QueryException`.
-- The package removes the values of sensitive options from a command line, for example `--password=x` and `--token x`. Before, a failed scheduled task sent them in the exception message, in the transaction and in `contexts.schedule`.
+- A log line runs no query and throws nothing. Before, a log context with models ran their accessors and relations, also in a healthy request and for a line that no channel keeps. The channel also formatted the full context, with no limit. With `Model::shouldBeStrict()`, that threw an exception into the app, also with `MOTHTRAP_ENABLED=false`.
+- With `MOTHTRAP_ENABLED=false`, the package does not read the release or make the `before_send` class, and the log channel reads no context.
+- A number as a cache key, for example `Cache::get(5)`, makes a breadcrumb. Before, the app got a `TypeError`. A queue connection with no name works too.
+- After the app catches the exception of `dispatchSync()`, its next events do not have the transaction and the context of the job. Only the event of that exception has them.
+- The rules `dontReport`, `ShouldntReport` and `throttle()` apply to the exception of a scheduled task. Before, the package sent each one.
+- The scrubber removes the values of sensitive options from a command line, for example `--password=x` and `--token x`. Before, a failed scheduled task sent them in the exception message, in the transaction and in `contexts.schedule`.
 - `mothtrap:test` and `mothtrap:deploy` print the cause and the fix for an answer that does not come from Mothtrap, for example a redirect or the page of a proxy. Before, they printed only the status.
 - `mothtrap:deploy` says that the release of the app is not affected when Mothtrap does not record the deploy. Before, it said "The deploy failed".
 - A log context with a text under the key `exception` keeps the text.
