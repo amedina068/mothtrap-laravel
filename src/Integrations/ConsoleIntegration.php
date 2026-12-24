@@ -12,6 +12,9 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
 use Mothtrap\Level;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\ExceptionInterface;
+use Throwable;
 
 /**
  * Adds contexts.command and the command name as the transaction, and
@@ -33,6 +36,27 @@ final class ConsoleIntegration
         private readonly FailureScopes $failures,
         private readonly bool $breadcrumbs = true,
     ) {}
+
+    /**
+     * True for a command line that a person typed wrong in a terminal, for
+     * example an unknown command or a missing argument. The person sees the
+     * message. In a cron job or a deploy script, the same error makes an event.
+     */
+    public static function isTypingError(Throwable $exception): bool
+    {
+        if (! $exception instanceof ExceptionInterface || PHP_SAPI !== 'cli' || ! defined('STDIN')
+            || ! function_exists('stream_isatty') || ! stream_isatty(STDIN)) {
+            return false;
+        }
+        foreach ($exception->getTrace() as $entry) {
+            // The command ran, so the exception comes from its code.
+            if ($entry['function'] === 'execute' && is_a($entry['class'] ?? '', Command::class, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public function register(Dispatcher $events): void
     {

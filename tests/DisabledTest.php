@@ -57,8 +57,9 @@ final class DisabledTest extends Orchestra
                 }
             }
         }
-        $handler = $this->app->make(\Illuminate\Foundation\Exceptions\Handler::class);
-        self::assertSame([], (new \ReflectionProperty(\Illuminate\Foundation\Exceptions\Handler::class, 'reportCallbacks'))->getValue($handler));
+        report(new \RuntimeException('not sent'));
+        self::assertSame(0, $client->pending());
+        self::assertNull($client->lastEventId());
         $client->addBreadcrumb('a step', data: ['x' => 1]);
         self::assertSame([], $client->getScope()->getBreadcrumbs());
     }

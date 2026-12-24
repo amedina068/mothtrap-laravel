@@ -15,6 +15,18 @@ namespace Mothtrap\Laravel\Integrations;
  */
 final class SqlText
 {
+    private const MAX_SQL = 256 * 1024;
+
+    /** A tag of PostgreSQL, for example body in "$body$". */
+    private const TAG = '[a-z_\x80-\xff][\w\x80-\xff]*+';
+
+    /**
+     * If no column has the name "x", SQLite reads "x" as a text. So a text in
+     * double quotes is a name only at the place of a table, or next to a dot.
+     * The words "distinct from" match first, because a value comes after them.
+     */
+    private const SQLITE_NAME = '\bdistinct\s++from\b|(?:\b(?:from|join|into|update|table)\s++|\.)"(?:[^"]++|"")*+"|"(?:[^"]++|"")*+"(?=\.["`\[a-z_*\x80-\xff])';
+
     /**
      * Laravel 11 and later write " (Connection: mysql, SQL: ...)". Older
      * versions write " (SQL: ...)".
@@ -31,6 +43,66 @@ final class SqlText
         }
 
         return $cut === false ? $text : substr($text, 0, $cut);
+    }
+
+    /**
+     * Puts "?" in place of each text and number in the SQL, and removes the
+     * comments. Laravel gives the SQL with placeholders, but a raw query can
+     * have its values in the text.
+     *
+     * Each database reads quotes and comments in its own way. If the method
+     * cannot know where a text ends, it returns null. Then the event has no SQL.
+     */
+    public static function withoutValues(string $sql, string $driver): ?string
+    {
+        // The comments and the names of each database. A name keeps its text.
+        $rules = [
+            'mysql' => ['--(?=[\s\x00-\x1f]|\z)[^\n]*+|\#[^\n]*+', '`(?:[^`]++|``)*+`'],
+            'pgsql' => ['--[^\n]*+', '"(?:[^"]++|"")*+"'],
+            'sqlite' => ['--[^\n]*+', self::SQLITE_NAME . '|`(?:[^`]++|``)*+`|\[[^\]]*+\]'],
+            'sqlsrv' => ['--[^\n]*+', '\[(?:[^\]]++|\]\])*+\]'],
+        ];
+        $driver = $driver === 'mariadb' ? 'mysql' : $driver;
+        // The settings of the server decide if "\" escapes a quote.
+        if (! isset($rules[$driver]) || strlen($sql) > self::MAX_SQL || preg_match('~\\\\[\'"]~', $sql) === 1) {
+            return null;
+        }
+        [$comment, $name] = $rules[$driver];
+        $text = '(?:(?<!\w)(?:[ebnx]|u&))?\'(?:[^\']++|\'\')*+\'';
+        $text .= match ($driver) {
+            'mysql', 'sqlsrv', 'sqlite' => '|"(?:[^"]++|"")*+"',
+            'pgsql' => '|(?<![\w$\x80-\xff])(?<tag>\$(?:' . self::TAG . ')?\$).*?(?-i:\k<tag>)',
+        };
+        $number = '(?<![\w$\x80-\xff])(?:0x[\da-f]++|(?:\d[\d_]*+(?:\.\d*+)?|\.\d++)(?:e[+\-]?\d++)?)';
+        // The start of a text, a name or a comment that has no end. In
+        // PostgreSQL, "$a$" after a letter or a digit is not certain.
+        $open = '[\'"`]|/\*' . ($driver === 'pgsql' ? '|\$(?:' . self::TAG . ')?\$' : '') . (in_array($driver, ['sqlite', 'sqlsrv'], true) ? '|\[' : '');
+        $certain = true;
+        $result = preg_replace_callback(
+            "~(?<comment>/\\*.*?\\*/|{$comment})|(?<name>{$name})|(?<value>{$text}|{$number})|(?<open>(?:{$open}).*+)~si",
+            static function (array $match) use (&$certain): string {
+                if ($match['comment'] !== null) {
+                    // PostgreSQL has comments in comments, MySQL runs "/*!", and
+                    // the databases do not agree on a line that ends with "\r".
+                    $isBlock = str_starts_with($match['comment'], '/*');
+                    $certain = $certain && ! ($isBlock
+                        ? str_starts_with($match['comment'], '/*!') || strpos($match['comment'], '/*', 1) !== false
+                        : str_contains(substr($match['comment'], 0, -1), "\r"));
+
+                    return ' ';
+                }
+                if ($match['open'] !== null) {
+                    $certain = false;
+                }
+
+                return $match['value'] !== null ? '?' : $match[0];
+            },
+            $sql,
+            flags: PREG_UNMATCHED_AS_NULL,
+        );
+        $result = $certain && $result !== null ? preg_replace('~\?(?:\s*+,\s*+\?)+~', '?, ...', $result) : null;
+
+        return $result === null ? null : substr(trim($result), 0, 8192);
     }
 
     /**

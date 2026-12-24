@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Logging;
 
+use Closure;
 use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Level as MonologLevel;
 use Monolog\LogRecord;
 use Mothtrap\Client;
+use Mothtrap\Laravel\EarlyCalls;
+use Mothtrap\Laravel\Integrations\ConsoleIntegration;
 use Mothtrap\Level;
 use Throwable;
 
@@ -19,11 +22,16 @@ use Throwable;
  */
 final class MothtrapLogHandler extends AbstractProcessingHandler
 {
+    /**
+     * @param  Client|(Closure(): Client)  $client
+     * @param  EarlyCalls|null  $early  Keeps the records until the SDK is ready.
+     */
     public function __construct(
-        private readonly Client $client,
+        private Client|Closure $client,
         int|string|MonologLevel $level = MonologLevel::Warning,
         bool $bubble = true,
         private readonly string $channel = 'mothtrap',
+        private readonly ?EarlyCalls $early = null,
     ) {
         parent::__construct($level, $bubble);
     }
@@ -36,7 +44,17 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
      */
     public function isHandling(LogRecord $record): bool
     {
-        return $this->client->isEnabled() || parent::isHandling($record);
+        return ($this->isReady() && $this->client()->isEnabled()) || parent::isHandling($record);
+    }
+
+    private function isReady(): bool
+    {
+        return $this->early === null || $this->early->isReady();
+    }
+
+    private function client(): Client
+    {
+        return $this->client instanceof Client ? $this->client : $this->client = ($this->client)();
     }
 
     /**
@@ -47,19 +65,28 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
      */
     public function handle(LogRecord $record): bool
     {
-        if (! $this->client->isEnabled() || ! $this->getLevel()->includes($record->level)) {
+        if (! $this->getLevel()->includes($record->level) || ($this->isReady() && ! $this->client()->isEnabled())) {
             return false;
         }
         if ($this->processors !== []) {
             $record = $this->processRecord($record);
         }
-        try {
-            $this->write($record);
-        } catch (Throwable $error) {
-            $this->client->logger()->error('The log channel failed: ' . $error->getMessage());
+        if ($this->early === null) {
+            $this->send($record);
+        } else {
+            $this->early->run(fn() => $this->send($record));
         }
 
         return ! $this->getBubble();
+    }
+
+    private function send(LogRecord $record): void
+    {
+        try {
+            $this->write($record);
+        } catch (Throwable $error) {
+            $this->client()->logger()->error('The log channel failed: ' . $error->getMessage());
+        }
     }
 
     protected function write(LogRecord $record): void
@@ -81,14 +108,36 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         }
 
         if ($exception instanceof Throwable) {
-            if ($this->client->wasCaptured($exception)) {
+            // Laravel also logs each exception that it reports.
+            if (ConsoleIntegration::isTypingError($exception) || $this->client()->wasCaptured($exception)) {
                 return;
             }
-            $this->client->captureException($exception, ['type' => 'laravel.log', 'handled' => true], $level, $fields);
+            $this->client()->captureException($exception, ['type' => 'laravel.log', 'handled' => true], $level, $fields);
 
             return;
         }
 
-        $this->client->captureMessage($record->message, $level, $context, $fields);
+        // Log::error($exception) gives the exception as a text with its stack.
+        // The paths in this text make a new issue after each deploy.
+        $text = ExceptionText::read($record->message);
+        if ($text !== null) {
+            if ($text->origin !== null) {
+                ['file' => $file, 'line' => $line, 'trace' => $trace] = $text->origin;
+                $fields['stacktrace'] = ['frames' => $this->client()->eventFactory()->stacktrace()->build($file, $line, $trace)];
+            }
+            if ($text->extra !== []) {
+                $fields['extra'] = $extra + $text->extra;
+            }
+        }
+        // The app logged an exception under another key. The event keeps the
+        // message of the app, and it gets the frames.
+        foreach ($context as $value) {
+            if ($value instanceof Throwable) {
+                $fields['stacktrace'] = ['frames' => $this->client()->eventFactory()->stacktrace()->fromThrowable($value)];
+                break;
+            }
+        }
+
+        $this->client()->captureMessage($text === null ? $record->message : $text->message, $level, $context, $fields);
     }
 }

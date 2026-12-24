@@ -4,6 +4,36 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Changed
+
+- The package requires `mothtrap/mothtrap-php` `^0.7.0`. Its CHANGELOG has the other changes, for example more secret values that the scrubber removes.
+- Mothtrap makes new issues one time after the upgrade. The old issues get no more events, so resolve them. This applies to these errors:
+  - PHP warnings, because the first frame is now the place of the warning, and not the error handler of Laravel.
+  - Errors in Blade views, because the frame has the Blade file.
+  - Exceptions of an anonymous class, and log lines of `Log::error($exception)`, because they have no path now.
+  - Fatal errors with PHP 8.5, because they have their stack.
+- A frame of a compiled Blade view has the path and the line of the Blade file. Before, it had the path of the compiled file. If the package does not know the exact line, the frame has no line, and its source shows the compiled line.
+- An event with a `QueryException` has `contexts.database`: the connection and the SQL. Each value in the SQL becomes `?`, and the comments go away. If the package cannot read the SQL with certainty, it sends only the connection. In SQLite, a text in double quotes also becomes `?`, except the name of a table.
+- An error in a Livewire request with one component has the transaction `livewire <component>` and `contexts.livewire`. Before, all the components had the transaction of the update route.
+- If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event.
+- The constructor of `MothtrapLogHandler` accepts a closure that gives the client, and has a fifth argument. A call with the arguments of 0.5.0 works as before.
+
+### Added
+
+- The configuration key `send_exception_properties` (`MOTHTRAP_SEND_EXCEPTION_PROPERTIES`), off by default. It sends the public properties of an exception in `contexts.exception`.
+- The configuration keys `server_name` (`MOTHTRAP_SERVER_NAME`, `false` sends no name) and `attach_stacktrace` (`MOTHTRAP_ATTACH_STACKTRACE`).
+- A log line with an exception under any key of its context has the frames of that exception.
+- With PHP 8.5, a fatal error has the frames of its stack. PHP gives no stack when the memory limit stops the script.
+
+### Fixed
+
+- An exception in `register()` of a service provider makes an event, and a log line there arrives. Before, both were lost, and the log line wrote an error of the log driver.
+- An anonymous class in the type of an exception does not show the path of its file.
+- `Log::error($exception)` has the frames of the exception. Its title has no path and no stack. The messages of the previous exceptions are in `extra.previous`. The package reads no file that only the text names.
+- The breadcrumb of a log line with the text of an exception has no stack and no arguments.
+- The PHP error log says "The SDK failed to start" for an error that is not in the configuration.
+- The README uses port 8080 for Mothtrap in Docker, and adds the log channel with `LOG_STACK`. It also says how a daemon sends its events.
+
 ## [0.5.0] - 2026-12-23
 
 A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.6, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.

@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel;
 use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
+use InvalidArgumentException;
 use Mothtrap\Client;
 use Mothtrap\Options;
 use Mothtrap\SdkLogger;
@@ -35,7 +36,9 @@ final class ClientFactory
 
             return new Client(new Options(self::options($app, $config)));
         } catch (Throwable $error) {
-            self::setupLogger($app)->setup('The configuration in config/mothtrap.php is not valid, so the SDK is off: ' . $error->getMessage());
+            // Another error comes from the host or from a service of the app.
+            $problem = $error instanceof InvalidArgumentException ? 'The configuration in config/mothtrap.php is not valid' : 'The SDK failed to start';
+            self::setupLogger($app)->setup($problem . ', so the SDK is off: ' . $error->getMessage());
 
             return new Client(new Options(['enabled' => false, 'release' => null]));
         }
@@ -84,12 +87,14 @@ final class ClientFactory
             'send_user_email' => $config['send_user_email'] ?? false,
             'send_user_name' => $config['send_user_name'] ?? false,
             'send_user_ip' => $config['send_user_ip'] ?? false,
+            'send_exception_properties' => $config['send_exception_properties'] ?? false,
             'request_body' => $config['request_body'] ?? 'never',
             'request_headers' => $config['request_headers'] ?? [],
             'scrub_fields' => $config['scrub_fields'] ?? [],
             'ignore_exceptions' => $config['ignore_exceptions'] ?? [],
             'in_app_include' => $config['in_app_include'] ?? [],
             'in_app_exclude' => $config['in_app_exclude'] ?? [],
+            'attach_stacktrace' => $config['attach_stacktrace'] ?? false,
             'max_breadcrumbs' => $config['max_breadcrumbs'] ?? 50,
             'mode' => $config['mode'] ?? 'auto',
             'timeout' => $config['timeout'] ?? 2.0,
@@ -110,6 +115,11 @@ final class ClientFactory
                 'packages' => [['name' => 'composer:mothtrap/mothtrap-laravel', 'version' => self::VERSION]],
             ],
         ];
+        // null is the host name. false or an empty text sends no name.
+        $serverName = $config['server_name'] ?? null;
+        if ($serverName !== null) {
+            $options['server_name'] = is_string($serverName) ? $serverName : null;
+        }
         if ($app->bound(TransportInterface::class)) {
             $options['transport'] = $app->make(TransportInterface::class);
         }
@@ -138,6 +148,6 @@ final class ClientFactory
             }
         }
 
-        throw new \InvalidArgumentException('mothtrap.before_send must be an invokable class name or a [class, method] pair.');
+        throw new InvalidArgumentException('mothtrap.before_send must be an invokable class name or a [class, method] pair.');
     }
 }

@@ -71,7 +71,7 @@ final class EventCleaner
     private function exception(mixed $exception): mixed
     {
         if (is_array($exception) && is_string($exception['message'] ?? null)) {
-            $isQuery = is_string($exception['type'] ?? null) && is_a($exception['type'], QueryException::class, true);
+            $isQuery = is_string($exception['type'] ?? null) && is_a(explode('@', $exception['type'])[0], QueryException::class, true);
             $exception['message'] = SqlText::cutMessage($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
         }
 

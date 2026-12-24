@@ -23,12 +23,22 @@ return [
     // the value, so run config:cache after the deploy.
     'release' => env('MOTHTRAP_RELEASE', env('RUSTYBAR_RELEASE', static fn(): ?string => Mothtrap\Release::fromGit(base_path()))),
 
+    // The name of this server in the events. null is the host name. false
+    // sends no name.
+    'server_name' => env('MOTHTRAP_SERVER_NAME'),
+
     'sample_rate' => (float) env('MOTHTRAP_SAMPLE_RATE', env('RUSTYBAR_SAMPLE_RATE', 1.0)),
 
     // Personal data. The SDK sends only user.id unless you turn these on.
     'send_user_email' => (bool) env('MOTHTRAP_SEND_USER_EMAIL', env('RUSTYBAR_SEND_USER_EMAIL', false)),
     'send_user_name' => (bool) env('MOTHTRAP_SEND_USER_NAME', env('RUSTYBAR_SEND_USER_NAME', false)),
     'send_user_ip' => (bool) env('MOTHTRAP_SEND_USER_IP', env('RUSTYBAR_SEND_USER_IP', false)),
+
+    // true sends the text, the numbers and the booleans in the public
+    // properties of each exception, for example $orderId. A property can also
+    // hold a name, a phone number or a bank account, and the scrubber does not
+    // know these values. Turn it on only if your exceptions have no such data.
+    'send_exception_properties' => (bool) env('MOTHTRAP_SEND_EXCEPTION_PROPERTIES', false),
 
     // never, small (10 KiB or less) or always (64 KiB or less).
     'request_body' => env('MOTHTRAP_REQUEST_BODY', env('RUSTYBAR_REQUEST_BODY', 'never')),
@@ -47,6 +57,10 @@ return [
     // decides which frames are in the app.
     'in_app_include' => [],
     'in_app_exclude' => [],
+
+    // true adds the call stack to the event of a log line. It shows the place
+    // of the log call, and it costs some time for each event.
+    'attach_stacktrace' => (bool) env('MOTHTRAP_ATTACH_STACKTRACE', false),
 
     'max_breadcrumbs' => 50,
 
