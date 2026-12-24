@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f603ba455b41c5d424d0cdc380803810",
+    "content-hash": "27e6bd59c26d030a376414cd0767ce55",
     "packages": [
         {
             "name": "brick/math",
@@ -2559,11 +2559,11 @@
         },
         {
             "name": "mothtrap/mothtrap-laravel",
-            "version": "0.5.x-dev",
+            "version": "0.6.x-dev",
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "c294324dc1b92c40ef94017b7751a12939625d91"
+                "reference": "df1444b764dc6e695b572ae9ecefdbf4dfc60b08"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
@@ -2585,7 +2585,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.5.x-dev"
+                    "dev-main": "0.6.x-dev"
                 },
                 "laravel": {
                     "providers": [
