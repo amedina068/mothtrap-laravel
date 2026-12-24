@@ -132,6 +132,23 @@ final class ProcessTest extends TestCase
         self::assertFileExists($calls['STORE_CALLS']);
     }
 
+    public function test_a_command_that_a_person_types_wrong_makes_no_event(): void
+    {
+        foreach ([['pty'], ['file', '/dev/null', 'r']] as $index => $input) {
+            $process = proc_open(
+                [PHP_BINARY, '-d', 'error_log=' . $this->folder . '/log', '-d', 'sys_temp_dir=' . $this->folder, self::SCRIPT, 'app:no-such-command'],
+                [0 => $input, 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+                $pipes,
+                null,
+                ['MOTHTRAP_URL' => self::DOWN] + getenv(),
+            );
+            self::assertIsResource($process);
+            proc_close($process);
+            // An event of a cron job starts the outage pause.
+            self::assertSame($index === 1, is_file($this->folder . '/log'));
+        }
+    }
+
     /**
      * @param  array<string, string>  $env
      */

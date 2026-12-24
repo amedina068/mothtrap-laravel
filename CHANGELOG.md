@@ -4,6 +4,28 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Changed
+
+- `artisan` and `public/index.php` are not frames of the app. The first frame of the app is now your own code. To change this, use `in_app_include`.
+- A frame of a compiled Blade view has the path and the line of the Blade file. Before, it had the path of the compiled file.
+- An event with a `QueryException` has `contexts.database`: the connection and the SQL. Each value in the SQL becomes `?`.
+- An error in a Livewire request with one component has the transaction `livewire <component>` and `contexts.livewire`. Before, all the components had the transaction of the update route.
+- If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event.
+
+### Added
+
+- The configuration keys `server_name` (`MOTHTRAP_SERVER_NAME`) and `attach_stacktrace` (`MOTHTRAP_ATTACH_STACKTRACE`).
+- A log line with an exception under any key of its context has the frames of that exception.
+- With PHP 8.5, a fatal error has the frames of its stack. PHP gives no stack when the memory limit stops the script.
+
+### Fixed
+
+- An exception in `register()` of a service provider makes an event, and a log line there arrives. Before, both were lost, and the log line wrote an error of the log driver.
+- An anonymous class in the type of an exception does not show the path of its file.
+- `Log::error($exception)` sends the message without the text of the stack.
+- The PHP error log says "The SDK failed to start" for an error that is not in the configuration.
+- The README uses port 8080 for Mothtrap in Docker, and adds the log channel with `LOG_STACK`. It also says how a daemon sends its events.
+
 ## [0.5.0] - 2026-12-23
 
 A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.6, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.

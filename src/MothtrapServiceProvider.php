@@ -29,6 +29,8 @@ use Throwable;
 
 final class MothtrapServiceProvider extends ServiceProvider
 {
+    private EarlyCalls $early;
+
     public function register(): void
     {
         OldNames::apply($this->app->make('config'), ClientFactory::setupLogger($this->app));
@@ -38,6 +40,12 @@ final class MothtrapServiceProvider extends ServiceProvider
             return new MothtrapManager(ClientFactory::make($app));
         });
         $this->app->singleton(Client::class, static fn(Container $app): Client => $app->make(MothtrapManager::class)->client());
+
+        // An exception or a log line can come before boot(), from register()
+        // of a provider of the app. Both callbacks make no object now.
+        $this->early = new EarlyCalls($this->connect(...));
+        $this->registerExceptionHandler($this->early);
+        $this->registerLogDriver($this->early);
     }
 
     public function boot(): void
@@ -47,16 +55,34 @@ final class MothtrapServiceProvider extends ServiceProvider
             $this->commands([TestCommand::class, DeployCommand::class]);
         }
 
-        $this->registerLogDriver();
+        $this->connect();
+    }
 
+    /**
+     * Makes the client and connects it to the app, one time. boot() calls it.
+     * After an exception in register(), the end of the process calls it.
+     */
+    private function connect(): void
+    {
+        if ($this->early->isReady()) {
+            return;
+        }
+        try {
+            $this->connectClient();
+            $this->early->start();
+        } catch (Throwable $error) {
+            ClientFactory::setupLogger($this->app)->setup('The SDK failed to start: ' . $error->getMessage());
+        }
+    }
+
+    private function connectClient(): void
+    {
         $manager = $this->app->make(MothtrapManager::class);
         $client = $manager->client();
         GlobalMothtrap::setClient($client);
         if (! $client->isEnabled()) {
             return;
         }
-
-        $this->registerExceptionHandler();
 
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
@@ -83,36 +109,41 @@ final class MothtrapServiceProvider extends ServiceProvider
         ErrorHandler::registerFlush($client);
     }
 
-    private function registerExceptionHandler(): void
+    private function registerExceptionHandler(EarlyCalls $early): void
     {
-        $this->callAfterResolving(ExceptionHandler::class, function (mixed $handler): void {
+        $this->callAfterResolving(ExceptionHandler::class, function (mixed $handler) use ($early): void {
             if (! is_object($handler) || ! method_exists($handler, 'reportable')) {
                 return;
             }
             $app = $this->app;
-            $handler->reportable(static function (Throwable $exception) use ($app): void {
-                // Laravel reports a PHP fatal error at shutdown as a FatalError.
-                if ($exception instanceof FatalError) {
-                    $app->make(Client::class)->captureException($exception, ['type' => 'php.shutdown', 'handled' => false, 'synthetic' => true], Level::Fatal);
-
+            $handler->reportable(static function (Throwable $exception) use ($app, $early): void {
+                if (ConsoleIntegration::isTypingError($exception)) {
                     return;
                 }
-                $app->make(Client::class)->captureException($exception, ['type' => 'laravel.exception_handler', 'handled' => false]);
+                $early->run(static function () use ($app, $exception): void {
+                    // Laravel reports a PHP fatal error at shutdown as a FatalError.
+                    if ($exception instanceof FatalError) {
+                        $app->make(Client::class)->captureException($exception, ['type' => 'php.shutdown', 'handled' => false, 'synthetic' => true], Level::Fatal);
+
+                        return;
+                    }
+                    $app->make(Client::class)->captureException($exception, ['type' => 'laravel.exception_handler', 'handled' => false]);
+                });
             });
         });
     }
 
-    private function registerLogDriver(): void
+    private function registerLogDriver(EarlyCalls $early): void
     {
-        $this->callAfterResolving('log', static function (mixed $log): void {
+        $this->callAfterResolving('log', static function (mixed $log) use ($early): void {
             if (! $log instanceof LogManager) {
                 return;
             }
-            $log->extend('mothtrap', function (Container $app, array $config): Logger {
+            $log->extend('mothtrap', function (Container $app, array $config) use ($early): Logger {
                 $level = MothtrapServiceProvider::monologLevel($config['level'] ?? null);
                 $bubble = (bool) ($config['bubble'] ?? true);
                 $name = is_string($config['name'] ?? null) ? $config['name'] : 'mothtrap';
-                $handler = new MothtrapLogHandler($app->make(Client::class), $level, $bubble, $name);
+                $handler = new MothtrapLogHandler(static fn(): Client => $app->make(Client::class), $level, $bubble, $name, $early);
 
                 return new Logger($name, [$handler]);
             });

@@ -10,12 +10,20 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Arr;
 use Mothtrap\Client;
+use Mothtrap\Event\EventArray;
 use Mothtrap\Event\RequestCollector;
+use Mothtrap\Laravel\EarlyCalls;
+use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Laravel\MothtrapManager;
+use Mothtrap\Scrubber;
+use ReflectionClass;
+use Symfony\Component\ErrorHandler\Error\FatalError;
 use Throwable;
 
 /**
@@ -28,7 +36,9 @@ final class EventContext
 
     private readonly RequestCollector $collector;
 
-    private readonly EventCleaner $cleaner;
+    private ?EventCleaner $cleaner = null;
+
+    private ?BladeFrames $blade = null;
 
     public function __construct(
         private readonly Container $app,
@@ -37,7 +47,6 @@ final class EventContext
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
-        $this->cleaner = new EventCleaner();
     }
 
     public function register(Dispatcher $events): void
@@ -59,6 +68,9 @@ final class EventContext
      */
     public function process(array $event, ?Throwable $hint): array
     {
+        // A healthy request does not need these objects.
+        $this->cleaner ??= new EventCleaner();
+        $this->blade ??= new BladeFrames($this->client->options);
         $event = $this->cleaner->clean($event);
         // The user and the request come from the code of the app, for example
         // a guard. If one of them fails, the event goes without it.
@@ -69,11 +81,166 @@ final class EventContext
                 $this->client->logger()->error('The event has no user or no request data: ' . $error->getMessage());
             }
         }
+        $event = $this->changeFrames($event, $hint, $this->blade);
+        $event = $this->addDatabase($event, $hint);
         $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
         if (! isset($contexts['framework']) && $this->app instanceof Application) {
             $contexts['framework'] = ['name' => 'laravel', 'version' => $this->app->version()];
             $event['contexts'] = $contexts;
         }
+
+        return $event;
+    }
+
+    /**
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private function changeFrames(array $event, ?Throwable $hint, BladeFrames $blade): array
+    {
+        if ($hint instanceof FatalError) {
+            $event = $this->addFatalTrace($event, $hint);
+        }
+        $event = self::withoutLogFrames($event);
+        $entries = [];
+        if ($this->app instanceof Application) {
+            // These files only start the app. They are at the end of each stack.
+            $entries = [$this->app->basePath('artisan'), $this->app->publicPath('index.php'), $this->app->publicPath('frankenphp-worker.php')];
+        }
+        $change = static function (array $frame) use ($entries, $blade): array {
+            // An in-app rule of the app wins.
+            if (! isset($frame['in_app']) && in_array($frame['abs_path'] ?? null, $entries, true)) {
+                $frame['in_app'] = false;
+            }
+
+            return $blade->change($frame);
+        };
+        $event = EventArray::mapKey($event, 'stacktrace', function (array $stacktrace) use ($change): array {
+            // Version 0.6.0 of the core scrubs only the source lines of an exception.
+            $scrubber = new Scrubber($this->client->options->scrubFields);
+
+            return EventArray::mapEach($stacktrace, 'frames', static function (array $frame) use ($change, $scrubber): array {
+                $frame = $change($frame);
+                if (isset($frame['context'])) {
+                    $frame['context'] = $scrubber->scrubDeep($frame['context']);
+                }
+
+                return $frame;
+            });
+        });
+
+        return EventArray::mapEach($event, 'exceptions', static fn(array $exception): array => EventArray::mapEach($exception, 'frames', $change));
+    }
+
+    /**
+     * With attach_stacktrace, the stack of a log line starts in the log handler.
+     * The event starts at the log call. A line that waited for boot() has no
+     * stack, because the stack is the one of boot().
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private static function withoutLogFrames(array $event): array
+    {
+        $frames = is_array($event['stacktrace'] ?? null) && is_array($event['stacktrace']['frames'] ?? null) ? array_values($event['stacktrace']['frames']) : [];
+        $file = static fn(mixed $frame): string => is_array($frame) && is_string($frame['abs_path'] ?? null) ? $frame['abs_path'] : '';
+        if ($file($frames[0] ?? null) !== (new ReflectionClass(MothtrapLogHandler::class))->getFileName()) {
+            return $event;
+        }
+        $package = dirname(__DIR__) . DIRECTORY_SEPARATOR;
+        while ($frames !== [] && (str_starts_with($file($frames[0]), $package)
+            || preg_match('~[/\\\\](?:monolog[/\\\\]monolog|Illuminate[/\\\\](?:Log|Support[/\\\\]Facades|Foundation[/\\\\]helpers\.php))~', $file($frames[0])) === 1)) {
+            $frame = array_shift($frames);
+            if (is_array($frame) && ($frame['function'] ?? null) === EarlyCalls::class . '::start') {
+                $frames = [];
+            }
+        }
+        if ($frames === []) {
+            unset($event['stacktrace']);
+        } else {
+            $event['stacktrace'] = ['frames' => $frames];
+        }
+
+        return $event;
+    }
+
+    /**
+     * PHP 8.5 and later give the stack of a fatal error. The FatalError of
+     * Laravel does not have it.
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private function addFatalTrace(array $event, FatalError $error): array
+    {
+        /** @var array{message: string, file: string, line: int, trace?: array<int, array<string, mixed>>}|null $last */
+        $last = function_exists('error_get_last') ? error_get_last() : null;
+        if (! isset($last['trace']) || $last['file'] !== $error->getFile() || $last['line'] !== $error->getLine()) {
+            return $event;
+        }
+        $frames = $this->client->eventFactory()->stacktrace()->build($last['file'], $last['line'], $last['trace']);
+
+        return EventArray::mapEach($event, 'exceptions', static function (array $exception) use ($frames): array {
+            if (is_array($exception['frames'] ?? null) && count($exception['frames']) < count($frames)) {
+                $exception['frames'] = $frames;
+            }
+
+            return $exception;
+        });
+    }
+
+    /**
+     * Adds the connection and the SQL of a database error. The SQL has "?" and
+     * not the values. The method reads the stored properties, because the app
+     * can extend the exception.
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private function addDatabase(array $event, ?Throwable $hint): array
+    {
+        for ($error = $hint, $depth = 0; $error !== null && $depth < 10; $error = $error->getPrevious(), $depth++) {
+            if (! $error instanceof QueryException) {
+                continue;
+            }
+            $values = get_mangled_object_vars($error);
+            $connection = is_string($values['connectionName'] ?? null) ? $values['connectionName'] : '';
+            $sql = is_string($values["\0*\0sql"] ?? null) ? $values["\0*\0sql"] : '';
+            $driver = $this->app->make('config')->get('database.connections.' . $connection . '.driver');
+            $event['contexts'] = (is_array($event['contexts'] ?? null) ? $event['contexts'] : []) + ['database' => array_filter([
+                'connection' => $connection,
+                'sql' => SqlText::withoutValues(substr($sql, 0, 8192), ! in_array($driver, ['pgsql', 'sqlite', 'sqlsrv'], true)),
+            ])];
+            break;
+        }
+
+        return $event;
+    }
+
+    /**
+     * All the components of Livewire use one route. If the request is for one
+     * component, its name becomes the transaction.
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private function addLivewire(array $event, Request $request, Route $route): array
+    {
+        if (! $request->headers->has('X-Livewire')) {
+            return $event;
+        }
+        $components = $request->json('components');
+        $snapshot = is_array($components) && count($components) === 1 ? Arr::get($components, '0.snapshot') : null;
+        $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : null;
+        $name = is_array($snapshot) ? Arr::get($snapshot, 'memo.name') : null;
+        // The browser sends the name, so only the characters of a name are valid.
+        if (! is_string($name) || preg_match('~^[\w.:/\-]{1,150}$~D', $name) !== 1) {
+            return $event;
+        }
+        if (($event['transaction'] ?? null) === self::transaction($request, $route)) {
+            $event['transaction'] = 'livewire ' . $name;
+        }
+        $event['contexts'] = (is_array($event['contexts'] ?? null) ? $event['contexts'] : []) + ['livewire' => ['component' => $name]];
 
         return $event;
     }
@@ -221,6 +388,7 @@ final class EventContext
             $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
             $contexts['framework'] ??= $this->framework($route);
             $event['contexts'] = $contexts;
+            $event = $this->addLivewire($event, $request, $route);
         }
 
         return $event;

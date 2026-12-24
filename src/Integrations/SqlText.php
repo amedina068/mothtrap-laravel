@@ -34,6 +34,25 @@ final class SqlText
     }
 
     /**
+     * Puts "?" in place of each text and number in the SQL. Laravel gives the
+     * SQL with placeholders, but a raw query can have its values in the text.
+     *
+     * @param  bool  $mysql  MySQL also has text in double quotes, and "\" escapes a quote. In other databases, double quotes hold a name.
+     */
+    public static function withoutValues(string $sql, bool $mysql): string
+    {
+        $text = $mysql
+            ? "'(?:[^'\\\\]++|\\\\.|'')*+(?:'|\\z)" . '|"(?:[^"\\\\]++|\\\\.|"")*+(?:"|\\z)'
+            : "\\be'(?:[^'\\\\]++|\\\\.|'')*+(?:'|\\z)|'(?:[^']++|'')*+(?:'|\\z)" . '|"[^"]*+"(*SKIP)(*FAIL)|(\$(?:[a-z_]\w*)?\$).*?(?:\1|\z)';
+
+        return preg_replace(
+            ['~' . $text . '~si', '~(?<![\w.$`"])(?:0x[\da-fA-F]+|\d+(?:\.\d+)?)\b(?![`"])~', '~\?(?:\s*+,\s*+\?)+~'],
+            ['?', '?', '?, ...'],
+            $sql,
+        ) ?? '';
+    }
+
+    /**
      * Cuts the message of a QueryException. The part always has the SQL, also
      * when the event keeps only the start of a long message.
      */

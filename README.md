@@ -35,19 +35,23 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    MOTHTRAP_KEY=mts_...
    ```
 
-4. Add the log channel to `config/logging.php`, and add it to the `stack` channel:
+4. Add the log channel to `channels` in `config/logging.php`:
 
    ```php
-   'stack' => [
-       'driver' => 'stack',
-       'channels' => ['daily', 'mothtrap'],
-   ],
-
    'mothtrap' => [
        'driver' => 'mothtrap',
        'level' => 'warning',
    ],
    ```
+
+   Then add the channel to the stack in `.env`. The `stack` channel of a new Laravel app reads this variable:
+
+   ```dotenv
+   LOG_CHANNEL=stack
+   LOG_STACK=single,mothtrap
+   ```
+
+   If the `stack` channel of your app has a fixed list, add `'mothtrap'` to that list. Keep your other channels, for example `single` or `daily`.
 
 5. Send a test exception and a test message:
 
@@ -172,6 +176,16 @@ Add a step after the deploy step. Use the same release as the app:
 | Console commands | A failed command has `contexts.command` and the command name as the transaction. The exception of a failed scheduled task has `contexts.schedule`. Laravel applies `dontReport` and the throttle rules to it too. |
 | HTTP requests | `transaction` is the method and the route template, for example `POST /checkout/{order}`. `contexts.framework` has the Laravel version, the route name, the route template and the controller action. |
 
+An exception or a log line in `register()` of a service provider also makes an event. The package keeps it until the app starts, and does not load the config or the user earlier. If the app cannot start, the package sends it at the end of the process.
+
+A `QueryException` gives `contexts.database`: the name of the connection and the SQL. Each value in the SQL becomes `?`. An error in a Livewire component gives `contexts.livewire` and the transaction `livewire <component>`, when the request has only one component.
+
+A frame of a compiled Blade view has the path and the line of the Blade file. If the package cannot find the exact line, the frame has no line. `artisan` and `public/index.php` are not frames of your app. To change this, use `in_app_include`.
+
+If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event. The same error in a cron job or a deploy script makes an event.
+
+If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event.
+
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
 The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context, tag and breadcrumb that has a copy of this text, for example a `DeadlockException` or an exception object in a log context. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
@@ -190,7 +204,17 @@ The section [Objects in the data](https://github.com/amedina068/mothtrap-php#obj
 
 Under Octane, each request, task and tick starts with `Client::reset()`: the base scope, with no data and no pushed scope.
 
-In your own daemon, or in the message handlers of Laravel Reverb, call `Mothtrap::reset()` at the start of each message. Without it, an event can have the data of an earlier message.
+In your own daemon, or in the message handlers of Laravel Reverb, call `Mothtrap::reset()` at the start of each message. Without it, an event can have the data of an earlier message. Call `Mothtrap::flush()` after the message. Without it, the events wait in the buffer, because the package has no timer:
+
+```php
+while ($message = $consumer->next()) {
+    Mothtrap::reset();
+    $handler->handle($message);
+    Mothtrap::flush();
+}
+```
+
+A `SIGTERM` with no handler stops PHP immediately, and the events in the buffer are lost. If your daemon runs for a long time, handle the signal with `$this->trap()` and end the loop.
 
 ## When the package sends
 
@@ -290,6 +314,8 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 | `enabled` | `MOTHTRAP_ENABLED` | `true` |
 | `environment` | `MOTHTRAP_ENVIRONMENT` | `APP_ENV` |
 | `release` | `MOTHTRAP_RELEASE` | The commit of `.git/HEAD`, read as a file |
+| `server_name` | `MOTHTRAP_SERVER_NAME` | The host name of the server |
+| `attach_stacktrace` | `MOTHTRAP_ATTACH_STACKTRACE` | `false`. If it is `true`, each log line has the stack of its log call. |
 | `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` |
 | `send_user_email`, `send_user_name`, `send_user_ip` | see above | `false` |
 | `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` (`small` is 10 KiB or less, `always` is 64 KiB or less) |
@@ -335,7 +361,7 @@ To end a pause by hand, remove the folder and run `php artisan queue:restart`.
 The SDK sends the server key in each request, so it needs `https://` for a public host. An app in Docker often reaches Mothtrap by an internal name with no TLS. For example, the Compose service `mothtrap`:
 
 ```dotenv
-MOTHTRAP_URL=http://mothtrap:8000
+MOTHTRAP_URL=http://mothtrap:8080
 ```
 
 The SDK accepts `http://` for these internal hosts:
@@ -376,7 +402,11 @@ $events = $this->app->make(TransportInterface::class)->events();
 $this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 ```
 
-Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
+To send nothing from your tests, set the variable in `phpunit.xml`:
+
+```xml
+<env name="MOTHTRAP_ENABLED" value="false"/>
+```
 
 ## Upgrade from 0.4
 

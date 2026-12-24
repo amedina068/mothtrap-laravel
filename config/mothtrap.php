@@ -23,6 +23,9 @@ return [
     // the value, so run config:cache after the deploy.
     'release' => env('MOTHTRAP_RELEASE', env('RUSTYBAR_RELEASE', static fn(): ?string => Mothtrap\Release::fromGit(base_path()))),
 
+    // The name of this server in the events. null is the host name.
+    'server_name' => env('MOTHTRAP_SERVER_NAME'),
+
     'sample_rate' => (float) env('MOTHTRAP_SAMPLE_RATE', env('RUSTYBAR_SAMPLE_RATE', 1.0)),
 
     // Personal data. The SDK sends only user.id unless you turn these on.
@@ -47,6 +50,10 @@ return [
     // decides which frames are in the app.
     'in_app_include' => [],
     'in_app_exclude' => [],
+
+    // true adds the call stack to the event of a log line. It shows the place
+    // of the log call, and it costs some time for each event.
+    'attach_stacktrace' => (bool) env('MOTHTRAP_ATTACH_STACKTRACE', false),
 
     'max_breadcrumbs' => 50,
 

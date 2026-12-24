@@ -20,7 +20,7 @@ final class EventDataTest extends TestCase
 {
     private static function queryException(): QueryException
     {
-        return new QueryException('mysql', 'update users set token = ? where id = ?', ['secret-value', 7], new PDOException('SQLSTATE[40001]: Deadlock found'));
+        return new QueryException('mysql', 'update users set token = ? where id = ?', ['secret' . '-value', 7], new PDOException('SQLSTATE[40001]: Deadlock found'));
     }
 
     /**
@@ -30,7 +30,7 @@ final class EventDataTest extends TestCase
     {
         // The source lines of this file have the SQL, so leave them out.
         foreach ($events as $index => $event) {
-            unset($events[$index]['exceptions']);
+            unset($events[$index]['exceptions'], $events[$index]['stacktrace']);
         }
         $text = (string) json_encode($events);
         self::assertStringContainsString('SQLSTATE[40001]: Deadlock found', $text);
