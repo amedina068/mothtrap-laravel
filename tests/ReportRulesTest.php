@@ -311,13 +311,50 @@ final class ReportRulesTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, mixed, string, mixed}>
+     */
+    public static function wrongValues(): iterable
+    {
+        yield 'an empty number' => ['context_lines', '', 'contextLines', 5];
+        yield 'a text for a number' => ['timeout', 'fast', 'timeout', 2.0];
+        yield 'a name that does not exist' => ['mode', 'fast', 'mode', 'auto'];
+        yield 'a list for a text' => ['environment', ['a'], 'environment', 'production'];
+        yield 'an object for a list' => ['scrub_allow', new \stdClass(), 'scrubAllow', []];
+        yield 'an empty scrub' => ['scrub', '', 'scrub', true];
+        yield 'a scrub that is not a boolean' => ['scrub', 'maybe', 'scrub', true];
+        yield 'a class that does not exist' => ['before_breadcrumb', 'App\Missing', 'beforeBreadcrumb', null];
+        yield 'a service that does not exist' => ['http_client', 'missing.service', 'httpClient', null];
+        yield 'a service of another type' => ['state_store', new \stdClass(), 'stateStore', null];
+        yield 'a release that fails' => ['release', static fn() => throw new RuntimeException('no git'), 'release', null];
+    }
+
+    #[DataProvider('wrongValues')]
+    public function test_a_wrong_value_keeps_the_default_and_the_sdk_stays_on(string $key, mixed $value, string $property, mixed $default): void
+    {
+        $lines = self::errorLog(function () use ($key, $value, $property, $default): void {
+            // The other options keep their values.
+            $config = [$key => $value, 'dist' => '42'] + (array) $this->app['config']->get('mothtrap');
+            $this->app['config']->set('mothtrap', $config);
+            $client = ClientFactory::make($this->app);
+
+            self::assertTrue($client->isEnabled());
+            self::assertSame($default, $client->options->{$property});
+            self::assertSame('42', $client->options->dist);
+            self::assertNotNull($client->captureMessage('x'));
+        });
+
+        self::assertCount(1, $lines, implode("\n", $lines));
+        self::assertStringContainsString("[mothtrap] The value of {$key} in config/mothtrap.php is not valid, so the default applies", $lines[0]);
+    }
+
+    /**
      * @return iterable<string, array{array<string, mixed>, string}>
      */
     public static function offCauses(): iterable
     {
         yield 'enabled' => [['enabled' => false], 'the option enabled is false'];
-        yield 'a config that is not valid' => [['mode' => 'fast'], 'the configuration in config/mothtrap.php is not valid'];
-        yield 'a service that fails' => [['http_client' => 'missing.service'], 'the SDK failed to start'];
+        yield 'a config that is not valid' => [['scrub_fields' => new \stdClass()], 'the configuration in config/mothtrap.php is not valid'];
+        yield 'a service that fails' => [['before_send' => ['missing.service', 'run']], 'the SDK failed to start'];
         yield 'no key' => [['key' => null], 'the option url or the option key is empty'];
     }
 

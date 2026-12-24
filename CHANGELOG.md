@@ -8,10 +8,11 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 - **Look at `scrub` in `config/mothtrap.php` before you update.** `'scrub' => false` had no effect before. Now it turns the scrubber off, and secrets leave the app.
 - These keys of `config/mothtrap.php` also had no effect before, and now they have one: `scrub_allow`, `include_frame_vars`, `context_lines`, `before_breadcrumb`, `dist`, `compress`, and each other option of `mothtrap-php` that applies in Laravel.
+- If a value in `config/mothtrap.php` is not valid, the default of that key applies, and the PHP error log gets one line. Before, a wrong `mode` or `timeout` turned the SDK off. A wrong `url`, `key`, `before_send` or `scrub_fields` still turns it off.
 - The package needs the version of `mothtrap/mothtrap-php` after 0.7.0. Its CHANGELOG has the other changes.
 - The scrubber keeps `author`, `author_id`, `token_count`, `session_minutes`, `boarding_pass`, `country[code]`, `error[code]`, `sort[key]` and similar names. Before, their values were `[Filtered]`. To filter a name again, add it to `scrub_fields`.
 - `contexts.exception` has the code of an exception, when it is not 0, and the SQLSTATE of a database error.
-- An event has `extra.exception_context`: the result of `context()` of the exception and of `buildContextUsing()`. It has `contexts.laravel`: the visible data of the `Context` facade, also in a queue job. The scrubber applies to both. `send_app_context` (`MOTHTRAP_SEND_APP_CONTEXT`) turns them off.
+- An event has `extra.exception_context`: the result of `context()` of the exception and of `buildContextUsing()`. It has `contexts.laravel`: the visible data of the `Context` facade, also in a queue job. The scrubber applies to both. `send_app_context` (`MOTHTRAP_SEND_APP_CONTEXT`) turns them off. With it, `context()` runs two times for each report: one time for the event, and one time for the log of Laravel.
 - An exception that your code gives to `report()` has `handled: true`. Before, it had `handled: false`.
 - An exception has the level that your app set with `$exceptions->level()`. Before, the level was always `error`.
 - A log line with an exception has its own text in `extra.log_message`.

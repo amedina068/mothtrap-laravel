@@ -35,6 +35,15 @@ final class ClientFactory
         'logger', 'http_client', 'state_store', 'transport',
     ];
 
+    /**
+     * With a wrong value of one of these options, the SDK stays off. It cannot
+     * send with no URL and no key. The other two protect the data of the app.
+     */
+    private const NO_DEFAULT = ['url', 'key', 'before_send', 'scrub_fields'];
+
+    /** The options that are true when they have no value. A text that is not a boolean must not turn them off. */
+    private const ON_BY_DEFAULT = ['scrub', 'compress', 'flush_after_response'];
+
     public static function make(Container $app): Client
     {
         $config = $app->make('config')->get('mothtrap');
@@ -94,7 +103,7 @@ final class ClientFactory
     {
         $release = $config['release'] ?? null;
         if ($release instanceof Closure) {
-            $release = $release();
+            $release = self::orDefault($app, 'release', static fn(): mixed => $release());
         }
         // An option with no value keeps the default of the core. So a new option
         // also works with an old config cache. The core reads the environment
@@ -104,6 +113,12 @@ final class ClientFactory
             array_intersect_key($config, array_flip(array_diff(Options::NAMES, self::OWN_OPTIONS))),
             static fn(mixed $value): bool => $value !== null,
         );
+        foreach (self::ON_BY_DEFAULT as $name) {
+            if (isset($options[$name]) && ($options[$name] === '' || filter_var($options[$name], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === null)) {
+                self::tellWrongValue($app, $name, "The option {$name} must be true or false.");
+                unset($options[$name]);
+            }
+        }
         $options = [
             'url' => $config['url'] ?? null,
             'key' => $config['key'] ?? null,
@@ -114,14 +129,14 @@ final class ClientFactory
             'register_error_handlers' => false,
             'collect_request' => false,
             'before_send' => self::callable($app, 'before_send', $config['before_send'] ?? null),
-            'before_breadcrumb' => self::callable($app, 'before_breadcrumb', $config['before_breadcrumb'] ?? null),
-            'logger' => self::callable($app, 'logger', $config['logger'] ?? null),
-            'http_client' => self::service($app, $config['http_client'] ?? null),
+            'before_breadcrumb' => self::orDefault($app, 'before_breadcrumb', static fn(): ?Closure => self::callable($app, 'before_breadcrumb', $config['before_breadcrumb'] ?? null)),
+            'logger' => self::orDefault($app, 'logger', static fn(): ?Closure => self::callable($app, 'logger', $config['logger'] ?? null)),
+            'http_client' => self::orDefault($app, 'http_client', static fn(): mixed => self::service($app, $config['http_client'] ?? null)),
             // null is the default store of the core: private files in the
             // temporary folder, which all the processes of the server share.
             'state_store' => is_string($config['cache_store'] ?? null) && $config['cache_store'] !== ''
                 ? new CacheStateStore($app, $config['cache_store'])
-                : self::service($app, $config['state_store'] ?? null),
+                : self::orDefault($app, 'state_store', static fn(): mixed => self::service($app, $config['state_store'] ?? null)),
             'sdk' => [
                 'name' => self::SDK_NAME,
                 'version' => self::VERSION,
@@ -136,10 +151,63 @@ final class ClientFactory
         if ($app->bound(TransportInterface::class)) {
             $options['transport'] = $app->make(TransportInterface::class);
         } elseif (isset($config['transport'])) {
-            $options['transport'] = self::service($app, $config['transport']);
+            $options['transport'] = self::orDefault($app, 'transport', static fn(): mixed => self::service($app, $config['transport']));
         }
 
-        return $options;
+        return self::withoutWrongValues($app, $options);
+    }
+
+    /**
+     * Version 0.6.0 ignored many keys. So a wrong value in an old config must
+     * not turn the SDK off after an update.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array<string, mixed>
+     */
+    private static function withoutWrongValues(Container $app, array $options): array
+    {
+        try {
+            new Options($options);
+
+            return $options;
+        } catch (InvalidArgumentException) {
+        }
+        foreach (array_diff_key($options, array_flip(self::NO_DEFAULT)) as $name => $value) {
+            try {
+                new Options([$name => $value] + ['url' => null, 'key' => null, 'environment' => null, 'release' => null, 'project_root' => null]);
+            } catch (InvalidArgumentException $error) {
+                self::tellWrongValue($app, $name, $error->getMessage());
+                unset($options[$name]);
+            }
+        }
+
+        // With no value here, the core reads another source for these two.
+        return $options + ['environment' => 'production', 'project_root' => self::basePath($app)];
+    }
+
+    /**
+     * Runs code of the app that gives the value of an option. If the code
+     * fails, the option keeps its default.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @return T|null
+     */
+    private static function orDefault(Container $app, string $option, Closure $read): mixed
+    {
+        try {
+            return $read();
+        } catch (Throwable $error) {
+            self::tellWrongValue($app, $option, $error->getMessage());
+
+            return null;
+        }
+    }
+
+    private static function tellWrongValue(Container $app, string $option, string $cause): void
+    {
+        self::setupLogger($app)->setup("The value of {$option} in config/mothtrap.php is not valid, so the default applies: {$cause}");
     }
 
     /**

@@ -201,6 +201,8 @@ If a log line has an exception in its context, under any key, the event has the 
 
 The event has the data that your app gives to its own log. `extra.exception_context` has the result of `context()` of the exception and of `buildContextUsing()`. `contexts.laravel` has the visible data of the `Context` facade, also in a queue job. The package never reads the hidden data of `Context`. The scrubber applies to all this data. If the event is too large, the package removes this data first. To send none of it, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
 
+With `send_app_context`, `context()` and `buildContextUsing()` run two times for each report: one time for the event, and one time for the log of Laravel. If this code is slow or changes data, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+
 If your code calls `report($exception)`, the event says that the exception is handled. If a log line has an exception and its own text, the text is in `extra.log_message`.
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
@@ -430,6 +432,8 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 The section [Choose what to report](#choose-what-to-report) has the other keys. `config/mothtrap.php` also accepts each other option of [mothtrap-php](https://github.com/amedina068/mothtrap-php#options), except the options for error handlers and for the request, because Laravel does that work. If your file has no new key, the key has its default. If a key has no effect, the package logs one line with its name.
 
 The SDK sends nothing when `url` or `key` is empty. A setup problem goes to the PHP error log with the prefix `[mothtrap]`, one time for each command and one time in an hour for the web requests.
+
+If the value of another key is not valid, the default of that key applies, and the log gets one line. `before_send` and `scrub_fields` protect your data, so a value that is not valid turns the SDK off.
 
 ### The release
 
