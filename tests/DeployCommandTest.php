@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Tests;
 use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Mothtrap\Laravel\Tests\Support\Schema;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 final class DeployCommandTest extends TestCase
 {
@@ -321,7 +322,8 @@ final class DeployCommandTest extends TestCase
         $this->noCheckout();
 
         $this->artisan('mothtrap:deploy')
-            ->expectsOutput('The deploy failed. The server does not accept deploy items. Deploys need Mothtrap server v0.6.0 or later (protocol 1.2). The server has protocol 1.1.')
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->expectsOutput('Cause: The server does not accept deploy items. Deploys need Mothtrap server v0.6.0 or later (protocol 1.2). The server has protocol 1.1.')
             ->expectsOutput('The exit code is 0, so the deploy script continues. Use --strict to stop it.')
             ->assertExitCode(0);
         $this->artisan('mothtrap:deploy', ['--strict' => true])->assertExitCode(1);
@@ -340,7 +342,9 @@ final class DeployCommandTest extends TestCase
         $this->noCheckout();
 
         $this->artisan('mothtrap:deploy')
-            ->expectsOutputToContain('The deploy failed. The deploy did not reach the server')
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->expectsOutputToContain('Cause: The deploy did not reach the server')
+            ->expectsOutput('To send this deploy again, run the same command: php artisan mothtrap:deploy.')
             ->expectsOutputToContain('The server gave no answer in ')
             ->expectsOutput('The exit code is 0, so the deploy script continues. Use --strict to stop it.')
             ->assertExitCode(0);
@@ -363,6 +367,26 @@ final class DeployCommandTest extends TestCase
             ->expectsOutputToContain('Mothtrap accepted the deploy')
             ->assertExitCode(0);
         $this->client()->state()->endPause();
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @param  list<string>  $lines
+     */
+    #[DefineEnvironment('newServer')]
+    #[DataProviderExternal(ReferenceServer::class, 'foreignAnswers')]
+    public function test_an_answer_that_is_not_from_mothtrap_prints_its_cause_and_the_fix(array $answer, array $lines): void
+    {
+        $this->noCheckout();
+        ReferenceServer::faults([$answer]);
+
+        $command = $this->artisan('mothtrap:deploy')
+            ->expectsOutput('Mothtrap did not record this deploy. The release of your app is not affected.')
+            ->doesntExpectOutputToContain('[mothtrap]');
+        foreach ($lines as $line) {
+            $command->expectsOutputToContain($line);
+        }
+        $command->assertExitCode(0);
     }
 
     protected function keyWithSpace($app): void

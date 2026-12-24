@@ -76,8 +76,7 @@ final class StrictErrorHandlerTest extends TestCase
     {
         ReferenceServer::reset();
         ReferenceServer::faults([['status' => 503, 'code' => 'cannot_store', 'retryAfter' => 0]]);
-        // Another name of the server, so no other test sees this pause.
-        $this->override($app, ['mothtrap.url' => str_replace('127.0.0.1', 'LOCALHOST', ReferenceServer::url()), 'mothtrap.release' => (require __DIR__ . '/../config/mothtrap.php')['release']], true);
+        $this->override($app, ['mothtrap.url' => ReferenceServer::url(), 'mothtrap.release' => (require __DIR__ . '/../config/mothtrap.php')['release']], true);
     }
 
     #[DefineEnvironment('failingServer')]

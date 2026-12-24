@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Mothtrap\Client;
+use Mothtrap\Laravel\ClientFactory;
+use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Laravel\MothtrapServiceProvider;
 use Mothtrap\Laravel\Tests\Support\Schema;
+use Mothtrap\Options;
+use Mothtrap\Transport\FileStateStore;
 use Mothtrap\Transport\MemoryTransport;
 use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -15,6 +20,18 @@ use Orchestra\Testbench\TestCase as Orchestra;
 abstract class TestCase extends Orchestra
 {
     protected MemoryTransport $transport;
+
+    /** The send state of a test with a real transport. */
+    private ?string $stateFolder = null;
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+        if ($this->stateFolder !== null) {
+            (new Filesystem())->deleteDirectory($this->stateFolder);
+            $this->stateFolder = null;
+        }
+    }
 
     /**
      * @param  Application  $app
@@ -56,17 +73,32 @@ abstract class TestCase extends Orchestra
      * method of a test before defineEnvironment(), so the values go in a
      * booting callback, which runs after both and before the SDK starts.
      *
+     * A test with a real transport keeps the default state files in its own
+     * folder. So it finds no pause of another test, of another run or of an
+     * app on this computer.
+     *
      * @param  Application  $app
      * @param  array<string, mixed>  $values
      */
     protected function override($app, array $values, bool $realTransport = false): void
     {
-        $app->booting(static function () use ($app, $values, $realTransport): void {
+        $folder = null;
+        if ($realTransport) {
+            $this->stateFolder = $folder = sys_get_temp_dir() . '/mothtrap-test-' . bin2hex(random_bytes(6));
+            mkdir($folder, 0o700);
+        }
+        $app->booting(static function () use ($app, $values, $folder): void {
             foreach ($values as $key => $value) {
                 $app['config']->set($key, $value);
             }
-            if ($realTransport) {
+            if ($folder !== null) {
                 $app->offsetUnset(TransportInterface::class);
+                $app->singleton(MothtrapManager::class, static function () use ($app, $folder): MothtrapManager {
+                    $options = ClientFactory::options($app, $app['config']->get('mothtrap'));
+                    $options['state_store'] ??= new FileStateStore($folder);
+
+                    return new MothtrapManager(new Client(new Options($options)));
+                });
             }
         });
     }

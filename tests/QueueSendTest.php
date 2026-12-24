@@ -101,7 +101,7 @@ final class QueueSendTest extends TestCase
      */
     private function work(array $options = ['--stop-when-empty' => true]): void
     {
-        $this->artisan('queue:work', $options + ['--timeout' => 60, '--sleep' => 0])->run();
+        $this->artisan('queue:work', $options + ['--timeout' => 60, '--sleep' => 0, '--memory' => 1024])->run();
     }
 
     /**
@@ -197,6 +197,59 @@ final class QueueSendTest extends TestCase
         $this->client()->captureMessage('after the worker');
         $this->client()->flush();
         self::assertArrayNotHasKey('job', $this->probe->events()[1]['contexts']);
+    }
+
+    public function test_a_long_command_that_catches_the_failure_of_a_sync_job_still_sends(): void
+    {
+        $this->script('fails', static fn() => throw new RuntimeException('the sync job failed'));
+        $sent = 0;
+        Artisan::command('scripted:long', function () use (&$sent): void {
+            try {
+                ScriptedJob::dispatchSync('fails');
+            } catch (RuntimeException $error) {
+                report($error);
+            }
+            for ($n = 1; $n <= 120; $n++) {
+                Log::warning('warning ' . $n);
+            }
+            $sent = count(app(TransportInterface::class)->events());
+        });
+        $this->artisan('scripted:long')->run();
+
+        // The automatic send of the worker mode works: 50 events for each send.
+        self::assertSame(100, $sent);
+        self::assertCount(121, $this->probe->events());
+        self::assertSame(ScriptedJob::class, $this->probe->events()[0]['contexts']['job']['name']);
+    }
+
+    public function test_a_sync_job_that_fails_in_a_queue_job_does_not_open_the_send(): void
+    {
+        $this->script('inner', static fn() => throw new RuntimeException('inner failed'));
+        $this->script('outer', static function (): void {
+            try {
+                ScriptedJob::dispatchSync('inner');
+            } catch (RuntimeException) {
+            }
+            self::warnings(120);
+        });
+        dispatch(new ScriptedJob('outer'));
+        $this->work();
+
+        self::assertSame([self::FREE], $this->probe->moments);
+        self::assertCount(120, $this->probe->events());
+    }
+
+    public function test_the_worker_sends_the_events_of_a_failed_job_before_the_next_job(): void
+    {
+        $this->script('throws', static fn() => throw new RuntimeException('the first job failed'));
+        $this->script('fails', static fn(ScriptedJob $job) => $job->fail(new RuntimeException('the second job failed')));
+        dispatch(new ScriptedJob('throws'));
+        dispatch(new ScriptedJob('fails'));
+        $this->work();
+
+        // The first send is at the Looping event, with the second job in the queue.
+        self::assertSame([array_replace(self::FREE, ['jobs' => 1]), self::FREE], $this->probe->moments);
+        self::assertSame(['the first job failed', 'the second job failed'], $this->messages());
     }
 
     protected function requestMode($app): void

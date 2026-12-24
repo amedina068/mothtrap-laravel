@@ -62,6 +62,11 @@ Route::get('/exit', static function () use ($warn): never {
 Route::get('/dd', static function () use ($warn): never {
     dd($warn());
 });
+Route::get('/artisan', static function () use ($warn): string {
+    Artisan::call('app:warn');
+
+    return $warn();
+});
 Artisan::command('app:warn', function () use ($warn): void {
     foreach (range(1, 3) as $n) {
         $warn();

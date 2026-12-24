@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Tests;
 use Mothtrap\Laravel\Console\TestException;
 use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 
 final class TestCommandTest extends TestCase
 {
@@ -80,13 +81,12 @@ final class TestCommandTest extends TestCase
         $this->artisan('mothtrap:test')->assertExitCode(0);
 
         self::assertCount(2, ReferenceServer::events());
-        $this->client()->state()->endPause();
     }
 
     #[DefineEnvironment('referenceServer')]
     public function test_it_warns_when_the_answer_needs_more_than_one_second(): void
     {
-        ReferenceServer::faults([['status' => 202, 'delayMs' => 1200]]);
+        ReferenceServer::faults([['delayMs' => 1200]]);
 
         $this->artisan('mothtrap:test')
             ->expectsOutputToContain('The server answered 202 in 1.')
@@ -107,5 +107,56 @@ final class TestCommandTest extends TestCase
             ->expectsOutputToContain('The app keeps working. It drops its events until the server answers again.')
             ->assertExitCode(1);
         self::assertFalse($this->client()->state()->isPaused(), 'The test of a person does not pause the app.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     * @param  list<string>  $lines
+     */
+    #[DefineEnvironment('referenceServer')]
+    #[DataProviderExternal(ReferenceServer::class, 'foreignAnswers')]
+    public function test_an_answer_that_is_not_from_mothtrap_prints_its_cause_and_the_fix(array $answer, array $lines): void
+    {
+        ReferenceServer::faults([$answer]);
+
+        $command = $this->artisan('mothtrap:test')
+            ->expectsOutput('Mothtrap did not get the test.')
+            ->doesntExpectOutputToContain('The server refused the test');
+        foreach ($lines as $line) {
+            $command->expectsOutputToContain($line);
+        }
+        $command->assertExitCode(1);
+    }
+
+    #[DefineEnvironment('referenceServer')]
+    public function test_it_tells_that_the_app_is_in_a_pause_and_does_not_end_the_pause(): void
+    {
+        $state = $this->client()->state();
+        $state->startPause(0.0, 'the server answered 503');
+        $end = gmdate('Y-m-d H:i:', (int) ceil($state->waitFor('event')['until']));
+
+        $this->artisan('mothtrap:test')
+            ->expectsOutputToContain('The server accepted 2 of 2 items.')
+            ->expectsOutputToContain('The app sends nothing until ' . $end)
+            ->expectsOutput('Cause: outage pause, the server answered 503. This test does not end the wait.')
+            ->expectsOutputToContain('This command sees only the send state of its own user.')
+            ->assertExitCode(0);
+
+        self::assertTrue($state->isPaused());
+    }
+
+    #[DefineEnvironment('referenceServer')]
+    public function test_it_tells_that_a_refused_key_turned_off_the_app(): void
+    {
+        $this->client()->state()->disable('invalid_key');
+
+        $this->artisan('mothtrap:test')
+            ->expectsOutput('Cause: refusal, the server answered invalid_key. This test does not end the wait.')
+            ->assertExitCode(0);
+    }
+
+    public function test_it_gives_no_warning_when_the_app_can_send(): void
+    {
+        $this->artisan('mothtrap:test')->doesntExpectOutputToContain('The app sends nothing until')->assertExitCode(0);
     }
 }

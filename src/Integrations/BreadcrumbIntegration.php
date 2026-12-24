@@ -42,21 +42,14 @@ final class BreadcrumbIntegration
     {
         if ($this->on('logs', true)) {
             $events->listen(MessageLogged::class, $this->gate->listener(function (MessageLogged $event): void {
-                $data = [];
-                $exception = null;
-                foreach ($event->context as $key => $value) {
-                    if ($key === 'exception') {
-                        $exception = $value;
-                    } else {
-                        $data[(string) $key] = $value;
-                    }
+                // The array of the app can be very large, so the package does
+                // not copy it. The breadcrumb gets a small copy.
+                /** @var array<string, mixed> $data */
+                $data = $event->context;
+                if (($data['exception'] ?? null) instanceof Throwable) {
+                    $data['exception'] = $data['exception']::class;
                 }
-                if ($exception instanceof Throwable) {
-                    $data['exception'] = $exception::class;
-                } elseif ($exception !== null) {
-                    $data['exception'] = SqlText::cut($exception);
-                }
-                $this->client->addBreadcrumb(SqlText::cutMessage($event->message), 'log', 'default', Level::fromLogLevel($event->level), $data);
+                $this->client->addBreadcrumb($event->message, 'log', 'default', Level::fromLogLevel($event->level), $data);
             }));
         }
 

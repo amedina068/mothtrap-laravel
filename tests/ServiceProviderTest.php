@@ -11,6 +11,7 @@ use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Laravel\MothtrapServiceProvider;
 use Mothtrap\Mothtrap as GlobalMothtrap;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 
 final class ServiceProviderTest extends TestCase
 {
@@ -53,6 +54,29 @@ final class ServiceProviderTest extends TestCase
         self::assertSame('testing', $client->options->environment);
         self::assertSame($this->app->basePath(), $client->options->projectRoot);
         self::assertFalse($client->options->registerErrorHandlers);
+    }
+
+    protected function sendOptions($app): void
+    {
+        $this->override($app, [
+            'mothtrap.mode' => 'worker',
+            'mothtrap.timeout' => 1.5,
+            'mothtrap.connect_timeout' => 0.5,
+            'mothtrap.outage_pause' => 90,
+            'mothtrap.max_buffer_items' => 20,
+            'mothtrap.max_buffer_bytes' => 4096,
+        ]);
+    }
+
+    #[DefineEnvironment('sendOptions')]
+    public function test_the_client_gets_the_send_options_of_the_config(): void
+    {
+        $options = $this->client()->options;
+
+        self::assertSame(
+            ['worker', 1.5, 0.5, 90.0, 20, 4096],
+            [$options->mode, $options->timeout, $options->connectTimeout, $options->outagePause, $options->maxBufferItems, $options->maxBufferBytes],
+        );
     }
 
     public function test_the_facade_sends_an_event_with_the_laravel_sdk_name(): void

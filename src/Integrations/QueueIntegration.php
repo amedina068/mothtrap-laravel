@@ -14,6 +14,7 @@ use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Queue\Jobs\SyncJob;
 use Mothtrap\Client;
 use Mothtrap\Level;
 use Throwable;
@@ -29,11 +30,13 @@ use Throwable;
  *
  * When a job throws, the scope stays until the next job starts. So the
  * exception handler, which reports the exception after the JobFailed event,
- * still sees the job data.
+ * still sees the job data. A sync job that throws gives control back to the
+ * code that started it, so only its scope stays. Its hold of the send ends,
+ * because a long command can catch the exception and continue.
  */
 final class QueueIntegration
 {
-    /** @var list<array{job: Job, thrown: bool, failure: Throwable|null}> */
+    /** @var list<array{job: Job, holds: bool, thrown: bool, failure: Throwable|null}> */
     private array $jobs = [];
 
     public function __construct(
@@ -63,9 +66,16 @@ final class QueueIntegration
         }));
         $events->listen(JobExceptionOccurred::class, $this->gate->listener(function (JobExceptionOccurred $event): void {
             $index = $this->find($event->job);
-            if ($index !== null) {
-                $this->jobs[$index]['thrown'] = true;
+            if ($index === null) {
+                return;
             }
+            $job = $this->jobs[$index];
+            if ($event->job instanceof SyncJob && $job['holds']) {
+                $job['holds'] = false;
+                $this->gate->open();
+            }
+            $job['thrown'] = true;
+            array_splice($this->jobs, $index, 1, [$job]);
         }));
         $events->listen(JobProcessed::class, $this->gate->listener(function (JobProcessed $event): void {
             $index = $this->find($event->job);
@@ -92,7 +102,7 @@ final class QueueIntegration
 
     private function startJob(Job $job, string $connection): void
     {
-        $this->jobs[] = ['job' => $job, 'thrown' => false, 'failure' => null];
+        $this->jobs[] = ['job' => $job, 'holds' => true, 'thrown' => false, 'failure' => null];
         $this->gate->close();
         $scope = $this->client->pushScope();
         $name = $job->resolveName();
@@ -128,7 +138,9 @@ final class QueueIntegration
             }
         } finally {
             $this->client->popScope();
-            $this->gate->open();
+            if ($job['holds']) {
+                $this->gate->open();
+            }
         }
     }
 

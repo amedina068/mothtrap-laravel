@@ -17,8 +17,9 @@ A Mothtrap server that is down or slow does not stop the app, a queue worker or 
 
 ### Added
 
-- The configuration keys `mode` (`MOTHTRAP_MODE`), `outage_pause`, `max_buffer_items` and `max_buffer_bytes`.
+- The configuration keys `outage_pause`, `max_buffer_items` and `max_buffer_bytes`.
 - `mothtrap:test` and `mothtrap:deploy` print the time of the answer, and warn when it is more than 1 second.
+- `mothtrap:test` prints a warning when the app is in an outage pause or when a refused key turned it off. The warning has the cause and the end time.
 
 ### Fixed
 
@@ -29,9 +30,12 @@ A Mothtrap server that is down or slow does not stop the app, a queue worker or 
 - An error in an event listener of the package goes to the PHP error log. Before, it could make a job fail.
 - The package works with `Model::shouldBeStrict()`. It reads only the attributes that the query loaded.
 - The breadcrumb of a cache key has no session id, no IP address and no hash.
-- The package removes the SQL from each exception message, log record, context and breadcrumb. Before, it did so only for a `QueryException`.
+- The package removes the SQL from each exception message, log record, context, tag and breadcrumb, also when the text is in an object. Before, it did so only for a `QueryException`.
+- The package removes the values of sensitive options from a command line, for example `--password=x` and `--token x`. Before, a failed scheduled task sent them in the exception message, in the transaction and in `contexts.schedule`.
+- `mothtrap:test` and `mothtrap:deploy` print the cause and the fix for an answer that does not come from Mothtrap, for example a redirect or the page of a proxy. Before, they printed only the status.
+- `mothtrap:deploy` says that the release of the app is not affected when Mothtrap does not record the deploy. Before, it said "The deploy failed".
 - A log context with a text under the key `exception` keeps the text.
-- A command that another command calls does not send before the first command ends.
+- A command that another command calls does not send before the first command ends. A command that a web request calls with `Artisan::call()` does not send before the response.
 - A setup problem makes one line in an hour in the PHP error log of a web server. Before, each request wrote it.
 - The README gives an example with `MemoryTransport` that works. Before, the example had no effect, because the package makes its client before the test starts.
 

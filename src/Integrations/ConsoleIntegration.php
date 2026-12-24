@@ -8,6 +8,7 @@ use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
 use Mothtrap\Level;
 
@@ -15,12 +16,16 @@ use Mothtrap\Level;
  * Adds contexts.command and the command name as the transaction, and sends
  * the failure of a scheduled task. The package sends when the first command
  * of the process ends, not when a command that another command calls ends.
+ *
+ * A web request can also run a command, with Artisan::call(). Then the user
+ * waits for the response, so the package sends after the response.
  */
 final class ConsoleIntegration
 {
     private int $running = 0;
 
     public function __construct(
+        private readonly Application $app,
         private readonly Client $client,
         private readonly SendGate $gate,
         private readonly bool $breadcrumbs = true,
@@ -57,7 +62,9 @@ final class ConsoleIntegration
                     $event->exitCode === 0 ? Level::Info : Level::Error,
                 );
             }
-            if ($this->running === 0) {
+            // Under Octane, this is false in each worker, and SendGate is closed
+            // during a request.
+            if ($this->running === 0 && $this->app->runningInConsole()) {
                 $this->gate->flush();
             }
         }));

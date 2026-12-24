@@ -100,16 +100,27 @@ final class DeployCommand extends Command
         // A fresh state: an outage pause or an earlier refusal of the app
         // client does not stop the deploy.
         $options['state_store'] = new MemoryStateStore();
-        $options['logger'] = static function (): void {};
+        $logged = [];
+        $options['logger'] = static function (string $message) use (&$logged): void {
+            $logged[] = $message;
+        };
         $result = (new Client(new Options($options)))->deploy($deploy);
 
         if (! $result->ok()) {
-            $this->error('The deploy failed. ' . $result->message);
-            if ($result->send === null && in_array($result->code, self::SETUP_CODES, true)) {
-                return self::FAILURE;
+            $this->error('Mothtrap did not record this deploy. The release of your app is not affected.');
+            // An answer with no code does not come from Mothtrap. The SDK
+            // writes the cause to its log, for example a redirect.
+            $hasNoCode = $result->send !== null && $result->send->code === null && $result->send->items === [];
+            $this->line('Cause: ' . ($hasNoCode && $logged !== [] ? ServerAnswer::cause($logged) : $result->message));
+            if ($hasNoCode && $result->send->status !== null) {
+                $this->line(ServerAnswer::fix(null, $result->send->status));
             }
             if ($result->send !== null) {
                 $this->line(self::answer($result->send));
+            }
+            $this->line('To send this deploy again, run the same command: php artisan mothtrap:deploy.');
+            if ($result->send === null && in_array($result->code, self::SETUP_CODES, true)) {
+                return self::FAILURE;
             }
             if ($this->option('strict')) {
                 return self::FAILURE;

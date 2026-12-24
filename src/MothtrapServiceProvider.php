@@ -66,7 +66,7 @@ final class MothtrapServiceProvider extends ServiceProvider
         $queue = new QueueIntegration($this->app, $client, $gate, (bool) ($breadcrumbs['queue'] ?? true));
         (new EventContext($this->app, $manager, $gate))->register($events);
         $queue->register($events);
-        (new ConsoleIntegration($client, $gate, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
+        (new ConsoleIntegration($this->app, $client, $gate, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
         (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
         (new OctaneIntegration($client, $gate, $queue, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
 

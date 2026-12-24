@@ -19,12 +19,43 @@ final class CacheKey
 
     private const IPV4 = '/(?<![0-9.])[0-9]{1,3}(?:\.[0-9]{1,3}){3}(?![0-9]|\.[0-9])/';
 
-    /** Hexadecimal groups with "::", or with 7 or more colons. */
-    private const IPV6 = '/(?<![A-Za-z0-9])(?=[0-9A-Fa-f:]*::|(?:[0-9A-Fa-f]*:){7})[0-9A-Fa-f:]*[0-9A-Fa-f](?![A-Za-z0-9])/';
+    /**
+     * Hexadecimal groups with two or more colons, and the letters after them.
+     * The quantifiers never go back, so a long key costs little time.
+     */
+    private const COLONS = '/(?<![A-Za-z0-9])((?:[0-9A-Fa-f]*+:){2,}+[0-9A-Fa-f]*+)([A-Za-z0-9]*+)/';
+
+    private const MAX_BYTES = 1024;
 
     public static function clean(string $key): string
     {
-        // preg_replace() returns null when the text is not valid for PCRE.
-        return preg_replace([self::IPV4, self::IPV6, self::TOKEN], Scrubber::FILTERED, $key) ?? Scrubber::NOT_SCRUBBED;
+        if (strlen($key) > self::MAX_BYTES) {
+            // The end of the cut key can be a part of a token or of an address.
+            // The patterns do not find a part, so it goes away.
+            $key = rtrim(rtrim(mb_strcut($key, 0, self::MAX_BYTES, 'UTF-8'), 'a..zA..Z0..9'), 'a..fA..F0..9:.') . '...';
+        }
+        $key = preg_replace(self::IPV4, Scrubber::FILTERED, $key);
+        $key = $key === null ? null : preg_replace_callback(self::COLONS, self::address(...), $key);
+
+        // PCRE returns null when it stops at one of its limits.
+        return ($key === null ? null : preg_replace(self::TOKEN, Scrubber::FILTERED, $key)) ?? Scrubber::NOT_SCRUBBED;
+    }
+
+    /**
+     * An IPv6 address has "::", or 7 or more colons. A time such as 12:30:45
+     * has neither.
+     *
+     * @param  array<string>  $match
+     */
+    private static function address(array $match): string
+    {
+        [$all, $groups, $letters] = $match;
+        if (! str_contains($groups, '::') && substr_count($groups, ':') < 7) {
+            return $all;
+        }
+        // In "2001:db8::7:web", the last group is not a part of the address.
+        $address = rtrim($letters === '' ? $groups : substr($groups, 0, (int) strrpos($groups, ':')), ':');
+
+        return $address === '' ? $all : Scrubber::FILTERED . substr($all, strlen($address));
     }
 }

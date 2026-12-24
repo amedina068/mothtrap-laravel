@@ -55,12 +55,15 @@ SDK 1.x keeps PHP 8.2 and Laravel 11. SDK 2.x drops them.
    php artisan mothtrap:test
    ```
 
-   The command prints the status and the time of the answer, the event ids and a link to the issues. It warns when the answer takes more than 1 second. The command ignores an [outage pause](#when-mothtrap-is-down), so it always sends. It exits with code 1 in these cases:
+   The command prints the status and the time of the answer, the event ids and a link to the issues. It warns when the answer takes more than 1 second. The command ignores an [outage pause](#when-mothtrap-is-down), so it always sends. If the app is in a pause, or if a refused key turned it off, the command prints the cause and the end time. It does not end the pause. It exits with code 1 in these cases:
 
    - The server does not answer or refuses the test. The command prints the error code and the fix.
+   - The answer does not come from Mothtrap, for example it is a redirect or the page of a proxy. The command prints the cause and the fix.
    - `MOTHTRAP_ENABLED` is `false`. The command sends nothing.
 
    The command prints the URL without a user name or a password.
+
+   Run the command as the user of PHP-FPM. Another user has its own [send state](#the-send-state), so the command cannot see the pause of the web app.
 
 To change more settings, publish the config file:
 
@@ -98,6 +101,16 @@ The server answered 202 in 0.05 seconds.
 The command reads the git files and runs no shell command. If the app has no `.git` folder and no `MOTHTRAP_COMMIT`, the deploy has no commit. The command then still sends the deploy and succeeds.
 
 A Mothtrap server that is down does not stop your deploy script. The command waits 2 seconds at most and sends the deploy one time. It ignores an outage pause.
+
+When Mothtrap does not record the deploy, the release of your app is not affected. The command prints the cause:
+
+```text
+Mothtrap did not record this deploy. The release of your app is not affected.
+Cause: The deploy did not reach the server: Failed to connect to errors.example.com port 443.
+The server gave no answer in 0.01 seconds.
+To send this deploy again, run the same command: php artisan mothtrap:deploy.
+The exit code is 0, so the deploy script continues. Use --strict to stop it.
+```
 
 | Case | Exit code | With `--strict` |
 |---|---|---|
@@ -161,7 +174,9 @@ Add a step after the deploy step. Use the same release as the app:
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
-The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context and breadcrumb that has a copy of this text, for example a `DeadlockException`. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
+The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context, tag and breadcrumb that has a copy of this text, for example a `DeadlockException` or an exception object in a log context. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
+
+A command line can have a secret, for example in the exception of a failed scheduled task. The package replaces the value of each option with a sensitive name with `[Filtered]`, for example `--password=x` and `--token x`. The words of `scrub_fields` apply too. The package cannot find a secret in an argument with no name, or in a short option such as `-px`.
 
 Under Octane, each request, task and tick starts with `Client::reset()`: the base scope, with no data and no pushed scope.
 
@@ -177,6 +192,7 @@ The package never sends while your code runs under a time limit or while a user 
 | A job that reaches its timeout | When the worker stops the process. This costs 2 seconds at most. |
 | The `sync` queue | After the request or the command that started the job. |
 | A command | At the end of the command. |
+| `Artisan::call()` in a web request | After the response. |
 | Octane | After the response, before the worker takes the next request. The events of a task go with the next tick, or after the task when `octane.tick` is `false`. |
 
 A send uses the thread of PHP. Thus the worker is busy for the time of the send, 2 seconds at most. With a healthy server, this is some milliseconds.
@@ -352,13 +368,13 @@ Or set `MOTHTRAP_ENABLED=false` in `phpunit.xml` to send nothing.
 
 ## Upgrade from 0.4
 
-1. Install the new version. It also updates `mothtrap/mothtrap-php`:
+1. Install the new version. It also updates `mothtrap/mothtrap-php`. It does not update Laravel:
 
    ```sh
-   composer require "mothtrap/mothtrap-laravel:^0.5" --with-all-dependencies
+   composer require "mothtrap/mothtrap-laravel:^0.5" --with-dependencies
    ```
 
-2. If your app has `config/mothtrap.php`, add the new keys `mode`, `outage_pause`, `max_buffer_items` and `max_buffer_bytes`. Without them, the package uses the defaults.
+2. If your app has `config/mothtrap.php`, add the new keys `outage_pause`, `max_buffer_items` and `max_buffer_bytes`. Without them, the package uses the defaults.
 3. In the same file, look at `cache_store`. With no value, the state is now in private files, and not in the default cache store. If you set `MOTHTRAP_CACHE_STORE`, read [The send state](#the-send-state).
 4. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
 5. If your app has its own `TransportInterface`, or makes a `Mothtrap\Client` itself, read the breaking changes of [mothtrap-php 0.5.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
@@ -406,6 +422,11 @@ A server key that starts with `rbs_` stays valid. A new or rotated key starts wi
 | `key_disabled` | Turn the key on, or use another key. |
 | `unknown_version`, or a plain `404` | The server is older than v0.4.0, or `MOTHTRAP_URL` is wrong. |
 | `The server gave no answer in 2.00 seconds` | Make sure that this server can reach `MOTHTRAP_URL`. |
+| `the server answered 302, a redirect` | Set `MOTHTRAP_URL` to the address that gives no redirect. |
+| `the answer 200 is not from Mothtrap` | `MOTHTRAP_URL` is the address of another web server or of a login page. Correct it. |
+| `the answer 403 has no Mothtrap error code` | A proxy or a firewall stops the request. Let it accept `POST` requests to `/api/ingest/v1/batch`. |
+| `The app sends nothing until` | The app is in an outage pause, or a refused key turned it off. Read the cause in the next line. The app sends again after the time in the line. |
+| `Mothtrap did not record this deploy` | Read the cause in the next line, then run `php artisan mothtrap:deploy` again. The release of your app is not affected. |
 | `The server is slow` | Look at the load of the Mothtrap server and at the network. A send of more than 1 second starts an outage pause. |
 | `Outage pause of 60 seconds` (in the PHP error log) | Read the cause in the line, then run `php artisan mothtrap:test`. See [When Mothtrap is down](#when-mothtrap-is-down). |
 | `rate_limited` | Raise the limit of the key, or lower `MOTHTRAP_SAMPLE_RATE`. |
@@ -448,7 +469,7 @@ To test with another Laravel version:
 
 ```sh
 composer require "laravel/framework:11.*" "orchestra/testbench:9.*" --dev --no-update
-composer update --with-all-dependencies
+composer update
 vendor/bin/phpunit
 ```
 

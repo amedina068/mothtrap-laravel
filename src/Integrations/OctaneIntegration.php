@@ -47,7 +47,7 @@ final class OctaneIntegration
         // A request can wait for the result of a task, and Octane gives the
         // result after these events. So the events of a task wait for the
         // next tick. With no ticks, the package sends here.
-        foreach (['TaskTerminated', 'WorkerErrorOccurred'] as $name) {
+        foreach (['TaskTerminated', 'WorkerErrorOccurred', 'OperationReleased'] as $name) {
             $events->listen(self::EVENTS . $name, $this->gate->listener(function (): void {
                 $this->end();
                 if (! $this->inTask || ! $this->ticks) {
@@ -55,11 +55,10 @@ final class OctaneIntegration
                 }
             }));
         }
-        foreach (['OperationReleased', 'WorkerStopping'] as $name) {
-            $events->listen(self::EVENTS . $name, $this->gate->listener(function (): void {
-                $this->gate->flush();
-            }));
-        }
+        $events->listen(self::EVENTS . 'WorkerStopping', $this->gate->listener(function (): void {
+            $this->end();
+            $this->gate->flush();
+        }));
     }
 
     private function end(): void

@@ -9,6 +9,7 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\Member;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use PDOException;
 use RuntimeException;
 
 final class UserTest extends TestCase
@@ -164,5 +166,19 @@ final class UserTest extends TestCase
         $this->actingAs($this->user())->get('/boom');
 
         self::assertSame(['id' => 7], $this->onlyEvent()['user']);
+    }
+
+    public function test_a_resolver_that_throws_loses_only_the_user(): void
+    {
+        Mothtrap::resolveUserUsing(static fn(): array => throw new RuntimeException('no connection'));
+        Route::get('/query', static fn() => throw new QueryException('mysql', 'select 1', [], new PDOException('SQLSTATE[HY000]: gone away')));
+        $this->actingAs($this->user())->get('/query')->assertStatus(500);
+        $event = $this->onlyEvent();
+
+        self::assertSame(QueryException::class, $event['exceptions'][0]['type']);
+        self::assertSame('SQLSTATE[HY000]: gone away', $event['exceptions'][0]['message']);
+        self::assertArrayNotHasKey('user', $event);
+        self::assertSame('GET /query', $event['transaction']);
+        self::assertStringEndsWith('/query', $event['request']['url']);
     }
 }

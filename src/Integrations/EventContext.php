@@ -10,13 +10,13 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Mothtrap\Client;
 use Mothtrap\Event\RequestCollector;
 use Mothtrap\Laravel\MothtrapManager;
+use Mothtrap\Scrubber;
 use Throwable;
 
 /**
@@ -29,6 +29,8 @@ final class EventContext
 
     private readonly RequestCollector $collector;
 
+    private readonly EventCleaner $cleaner;
+
     public function __construct(
         private readonly Container $app,
         private readonly MothtrapManager $manager,
@@ -36,6 +38,7 @@ final class EventContext
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
+        $this->cleaner = new EventCleaner(new Scrubber($this->client->options->scrubFields));
     }
 
     public function register(Dispatcher $events): void
@@ -57,7 +60,7 @@ final class EventContext
      */
     public function process(array $event, ?Throwable $hint): array
     {
-        $event = self::cutSql($event);
+        $event = $this->cleaner->clean($event);
         // The user and the request come from the code of the app, for example
         // a guard. If one of them fails, the event goes without it.
         foreach ([$this->addUser(...), $this->addRequest(...)] as $add) {
@@ -219,33 +222,6 @@ final class EventContext
             $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
             $contexts['framework'] ??= $this->framework($route);
             $event['contexts'] = $contexts;
-        }
-
-        return $event;
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     * @return array<mixed>
-     */
-    private static function cutSql(array $event): array
-    {
-        $exceptions = is_array($event['exceptions'] ?? null) ? $event['exceptions'] : [];
-        foreach ($exceptions as $index => $exception) {
-            if (is_array($exception) && is_string($exception['message'] ?? null)) {
-                $exception['message'] = is_string($exception['type'] ?? null) && is_a($exception['type'], QueryException::class, true)
-                    ? SqlText::cutQueryException($exception['message'])
-                    : SqlText::cutMessage($exception['message']);
-                $exceptions[$index] = $exception;
-            }
-        }
-        if ($exceptions !== []) {
-            $event['exceptions'] = $exceptions;
-        }
-        foreach (['message', 'extra', 'contexts', 'breadcrumbs'] as $key) {
-            if (isset($event[$key])) {
-                $event[$key] = SqlText::cut($event[$key]);
-            }
         }
 
         return $event;

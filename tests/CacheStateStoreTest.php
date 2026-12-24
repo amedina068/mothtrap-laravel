@@ -48,8 +48,7 @@ final class CacheStateStoreTest extends TestCase
         ReferenceServer::reset();
         ReferenceServer::faults([['status' => 503, 'code' => 'cannot_store', 'retryAfter' => 0]]);
         $this->override($app, [
-            // Another name of the server, so no other test sees this pause.
-            'mothtrap.url' => str_replace('127.0.0.1', 'localhost', ReferenceServer::url()),
+            'mothtrap.url' => ReferenceServer::url(),
             'cache.default' => 'forbidden',
             'cache.stores.forbidden' => ['driver' => 'forbidden'],
         ], true);

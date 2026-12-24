@@ -15,18 +15,22 @@ namespace Mothtrap\Laravel\Integrations;
  */
 final class SqlText
 {
-    /** Laravel 11 and later write " (Connection: mysql, SQL: ...)". Older versions write " (SQL: ...)". */
-    private const MARKER = '/ \((?:Connection: .{0,1000}?, )?SQL: /s';
-
+    /**
+     * Laravel 11 and later write " (Connection: mysql, SQL: ...)". Older
+     * versions write " (SQL: ...)".
+     */
     public static function cutMessage(string $text): string
     {
         if (! str_contains($text, 'SQL: ')) {
             return $text;
         }
+        $cut = strpos($text, ' (SQL: ');
+        $connection = strpos($text, ' (Connection: ');
+        if ($connection !== false && ($cut === false || $connection < $cut) && strpos($text, ', SQL: ', $connection) !== false) {
+            $cut = $connection;
+        }
 
-        return preg_match(self::MARKER, $text, $match, PREG_OFFSET_CAPTURE) === 1
-            ? substr($text, 0, $match[0][1])
-            : $text;
+        return $cut === false ? $text : substr($text, 0, $cut);
     }
 
     /**
@@ -42,24 +46,5 @@ final class SqlText
         }
 
         return substr($message, 0, $cut);
-    }
-
-    /**
-     * Cuts each string of a value. It does not read objects.
-     */
-    public static function cut(mixed $value, int $depth = 6): mixed
-    {
-        if (is_string($value)) {
-            return self::cutMessage($value);
-        }
-        if (is_array($value) && $depth > 0) {
-            foreach ($value as $key => $item) {
-                if (is_string($item) || is_array($item)) {
-                    $value[$key] = self::cut($item, $depth - 1);
-                }
-            }
-        }
-
-        return $value;
     }
 }

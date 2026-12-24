@@ -65,6 +65,7 @@ final class ProcessTest extends TestCase
         yield 'a normal response' => ['/warn'];
         yield 'exit()' => ['/exit'];
         yield 'dd()' => ['/dd'];
+        yield 'Artisan::call()' => ['/artisan'];
     }
 
     #[DataProvider('pages')]

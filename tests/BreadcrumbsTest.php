@@ -8,7 +8,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mothtrap\Laravel\Integrations\CacheKey;
+use Mothtrap\Laravel\Integrations\CommandLine;
+use Mothtrap\Laravel\Integrations\SqlText;
+use Mothtrap\Scrubber;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
+use ReflectionClass;
 
 final class BreadcrumbsTest extends TestCase
 {
@@ -82,6 +87,60 @@ final class BreadcrumbsTest extends TestCase
             'Cache missed: App\\Models\\VeryLongNameOfAModelWithNoDigitsAtAll',
             'Cache missed: at 12:30:45',
         ], array_column($this->crumbs(), 'message'));
+    }
+
+    public function test_a_cut_cache_key_has_no_part_of_a_secret(): void
+    {
+        $secrets = [hash('sha256', 'x'), '2001:db8:85a3:8d3:1319:8a2e:370:7348', '2001:db8::7', '203.0.113.129'];
+        foreach ($secrets as $secret) {
+            // The limit is at each position of the secret.
+            for ($start = 1024 - strlen($secret) - 1; $start <= 1024; $start++) {
+                $key = CacheKey::clean(str_repeat('w ', intdiv($start, 2)) . ($start % 2 === 1 ? '|' : '') . $secret . '|web');
+                self::assertMatchesRegularExpression('/^(w )*\|?(\[Filtered\]\|?)?\.\.\.$/', $key);
+            }
+        }
+        self::assertSame(str_repeat('w ', 500) . '7', CacheKey::clean(str_repeat('w ', 500) . '7'));
+        self::assertTrue(mb_check_encoding(CacheKey::clean(str_repeat('ñ|', 600)), 'UTF-8'));
+    }
+
+    private static function cpuSeconds(): float
+    {
+        $usage = (array) getrusage();
+
+        return $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
+    }
+
+    /**
+     * Each pattern of the package reads a long text in a time that grows with
+     * its length only. A quadratic pattern needs many seconds for these texts.
+     * The CPU time does not change when the computer is busy.
+     */
+    public function test_no_text_of_the_app_holds_the_process(): void
+    {
+        $clean = [
+            CacheKey::clean(...),
+            SqlText::cutMessage(...),
+            SqlText::cutQueryException(...),
+            (new CommandLine(new Scrubber()))->filter(...),
+        ];
+        // The limit of CacheKey::clean() hides its patterns, so read them alone.
+        foreach ((new ReflectionClass(CacheKey::class))->getConstants() as $pattern) {
+            if (is_string($pattern)) {
+                $clean[] = static fn(string $text): int => (int) preg_match_all($pattern, $text);
+            }
+        }
+        self::assertGreaterThan(5, count($clean));
+        foreach ([':', '::', 'a:', '1:', ':g', 'a', '1', 'g', 'a1-', '.', '1.', '1.1.', ' ', "\n", '-', '--', ' --', ' --a', ' --a=', ' --token=', ' --token ', " --token '", " '--token='", ' "--token="', "'", '"', '\\', "\\'", ' (', ' (SQL: ', ' (Connection: ', ', SQL:', '=', ' --token=a"', " --token=a'"] as $part) {
+            $text = str_repeat($part, intdiv(200_000, strlen($part)));
+            foreach (['', 'x', '--token='] as $start) {
+                foreach ($clean as $index => $function) {
+                    $started = self::cpuSeconds();
+                    $function($start . $text);
+                    $function($start . $text . '!');
+                    self::assertLessThan(1.0, self::cpuSeconds() - $started, sprintf('Function %d, text %s', $index, json_encode($start . $part)));
+                }
+            }
+        }
     }
 
     #[DefineEnvironment('cacheOff')]

@@ -6,15 +6,20 @@ namespace Mothtrap\Laravel\Tests;
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Laravel\Octane\ApplicationFactory;
+use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\OctaneServiceProvider;
 use Laravel\Octane\Testing\Fakes\FakeClient;
 use Laravel\Octane\Testing\Fakes\FakeWorker;
+use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Laravel\Tests\Support\ProbeTransport;
+use Mothtrap\Scope;
 use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use RuntimeException;
@@ -25,6 +30,8 @@ use RuntimeException;
  */
 final class OctaneTest extends TestCase
 {
+    use WithConsoleEvents;
+
     private ProbeTransport $probe;
 
     private FakeClient $octane;
@@ -60,6 +67,28 @@ final class OctaneTest extends TestCase
         Route::get('/user', static function (): never {
             app('auth')->guard()->setUser(new GenericUser(['id' => 42]));
             throw new RuntimeException('with a user');
+        });
+        Route::get('/command', static function (): string {
+            Artisan::call('octane:warn');
+            Log::warning('after the command');
+
+            return 'ok';
+        });
+        Route::get('/failed-job', static function (): string {
+            ScriptedJob::$scripts['fails'] = static fn() => throw new RuntimeException('the job failed');
+            ScriptedJob::dispatchSync('fails');
+
+            return 'ok';
+        });
+        Route::get('/job-in-scope', static function (): string {
+            ScriptedJob::$scripts['warns'] = static fn() => Log::warning('in the job');
+            Mothtrap::withScope(static function (Scope $scope): void {
+                $scope->setTag('part', 'import');
+                ScriptedJob::dispatchSync('warns');
+                Log::warning('after the job');
+            });
+
+            return 'ok';
         });
         Route::get('/sync-job', static function (): string {
             ScriptedJob::$scripts['many'] = static function (): void {
@@ -97,6 +126,19 @@ final class OctaneTest extends TestCase
         return $worker;
     }
 
+    /**
+     * The server scripts of Octane do this after each request, task and tick.
+     * The oldest versions of Octane do not have the event.
+     */
+    private function release(FakeWorker $worker): void
+    {
+        if (method_exists($worker, 'operationReleased')) {
+            $worker->operationReleased();
+        } else {
+            $this->app['events']->dispatch('Laravel\Octane\Events\OperationReleased');
+        }
+    }
+
     public function test_the_package_sends_after_the_user_has_the_response(): void
     {
         $this->worker(Request::create('/warnings/120'), Request::create('/boom'), Request::create('/warnings/60'))->run();
@@ -112,6 +154,44 @@ final class OctaneTest extends TestCase
 
         self::assertSame([1], $this->probe->moments);
         self::assertCount(61, $this->probe->events());
+    }
+
+    public function test_a_command_in_a_request_does_not_send_before_the_response(): void
+    {
+        Artisan::command('octane:warn', function (): void {
+            Log::warning('in the command');
+        });
+        // The console mode of the test. In a real worker, runningInConsole()
+        // is false. The package must wait in both cases.
+        self::assertTrue($this->app->runningInConsole());
+        $this->worker(Request::create('/command'))->run();
+
+        self::assertSame([1], $this->probe->moments);
+        self::assertCount(2, $this->probe->events());
+        self::assertSame('octane:warn', $this->probe->events()[0]['contexts']['command']['name']);
+    }
+
+    public function test_a_failed_sync_job_does_not_change_the_scope_of_the_next_request(): void
+    {
+        $this->worker(Request::create('/failed-job'), Request::create('/job-in-scope'))->run();
+
+        [$failed, $job, $after] = $this->probe->events();
+        self::assertSame(ScriptedJob::class, $failed['contexts']['job']['name']);
+        self::assertSame(['part' => 'import'], $job['tags']);
+        self::assertSame(['part' => 'import'], $after['tags']);
+        self::assertArrayNotHasKey('job', $after['contexts']);
+    }
+
+    public function test_an_event_of_a_late_listener_goes_out_when_octane_released_the_request(): void
+    {
+        $worker = $this->worker(Request::create('/warnings/1'));
+        $this->app['events']->listen(RequestTerminated::class, static function (): void {
+            Log::warning('after the request');
+        });
+        $worker->run();
+        $this->release($worker);
+
+        self::assertCount(2, $this->probe->events());
     }
 
     public function test_the_user_and_the_request_data_do_not_go_into_the_next_request(): void
@@ -136,6 +216,8 @@ final class OctaneTest extends TestCase
         });
 
         self::assertSame('result', $worker->runTasks()[0]->result);
+        // bin/swoole-server gives the result to the request after this event.
+        $this->release($worker);
         self::assertSame([], $this->probe->moments, 'A request can still wait for the result of the task.');
         $worker->handleTick();
         self::assertCount(60, $this->probe->events());
@@ -160,6 +242,7 @@ final class OctaneTest extends TestCase
         $this->app->instance('env', 'production');
         $worker = $this->worker(static fn() => throw new RuntimeException('the task failed'));
         $worker->runTasks();
+        $this->release($worker);
         self::assertSame([], $this->probe->moments);
         $worker->terminate();
 
