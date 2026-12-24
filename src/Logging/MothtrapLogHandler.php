@@ -91,6 +91,11 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
 
     protected function write(LogRecord $record): void
     {
+        // The event has the name of the channel of the package. A stack of
+        // channels gives its own name to the record.
+        if ($record->channel !== $this->channel && $this->client()->ignoresLogger($record->channel)) {
+            return;
+        }
         $level = Level::fromLogLevel($record->level->getName());
         $context = $record->context;
         $exception = $context['exception'] ?? null;
@@ -111,6 +116,10 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
             // Laravel also logs each exception that it reports.
             if (ConsoleIntegration::isTypingError($exception) || $this->client()->wasCaptured($exception)) {
                 return;
+            }
+            // The message of the event is the message of the exception.
+            if ($record->message !== '' && $record->message !== $exception->getMessage() && ! isset($extra['log_message'])) {
+                $fields['extra'] = ['log_message' => ExceptionText::read($record->message)->message ?? $record->message] + $extra;
             }
             $this->client()->captureException($exception, ['type' => 'laravel.log', 'handled' => true], $level, $fields);
 

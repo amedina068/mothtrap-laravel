@@ -15,6 +15,7 @@ use Mothtrap\Client;
 use Mothtrap\ErrorHandler;
 use Mothtrap\Laravel\Console\DeployCommand;
 use Mothtrap\Laravel\Console\TestCommand;
+use Mothtrap\Laravel\Integrations\AppExceptions;
 use Mothtrap\Laravel\Integrations\BreadcrumbIntegration;
 use Mothtrap\Laravel\Integrations\ConsoleIntegration;
 use Mothtrap\Laravel\Integrations\EventContext;
@@ -93,7 +94,7 @@ final class MothtrapServiceProvider extends ServiceProvider
         $failures = $manager->failures();
         $failures->register();
         $queue = new QueueIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['queue'] ?? true));
-        (new EventContext($this->app, $manager, $gate))->register($events);
+        (new EventContext($this->app, $manager, $gate, (bool) ($config['send_app_context'] ?? true)))->register($events);
         $queue->register($events);
         (new ConsoleIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
         (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
@@ -118,16 +119,25 @@ final class MothtrapServiceProvider extends ServiceProvider
             $app = $this->app;
             $handler->reportable(static function (Throwable $exception) use ($app, $early): void {
                 if (ConsoleIntegration::isTypingError($exception)) {
+                    if ($early->isReady()) {
+                        $app->make(Client::class)->explainDrop('a person typed a command line that is not valid');
+                    }
+
                     return;
                 }
-                $early->run(static function () use ($app, $exception): void {
+                $handled = AppExceptions::isReportCall();
+                $early->run(static function () use ($app, $exception, $handled): void {
                     // Laravel reports a PHP fatal error at shutdown as a FatalError.
                     if ($exception instanceof FatalError) {
                         $app->make(Client::class)->captureException($exception, ['type' => 'php.shutdown', 'handled' => false, 'synthetic' => true], Level::Fatal);
 
                         return;
                     }
-                    $app->make(Client::class)->captureException($exception, ['type' => 'laravel.exception_handler', 'handled' => false]);
+                    $app->make(Client::class)->captureException(
+                        $exception,
+                        ['type' => 'laravel.exception_handler', 'handled' => $handled],
+                        (new AppExceptions($app))->level($exception),
+                    );
                 });
             });
         });
@@ -135,15 +145,19 @@ final class MothtrapServiceProvider extends ServiceProvider
 
     private function registerLogDriver(EarlyCalls $early): void
     {
-        $this->callAfterResolving('log', static function (mixed $log) use ($early): void {
+        // Octane gives the container of one request to the log manager, and
+        // empties it after the request. The log channel stays, so it must get
+        // the client from the container of the provider.
+        $client = fn(): Client => $this->app->make(Client::class);
+        $this->callAfterResolving('log', static function (mixed $log) use ($early, $client): void {
             if (! $log instanceof LogManager) {
                 return;
             }
-            $log->extend('mothtrap', function (Container $app, array $config) use ($early): Logger {
+            $log->extend('mothtrap', function (Container $app, array $config) use ($early, $client): Logger {
                 $level = MothtrapServiceProvider::monologLevel($config['level'] ?? null);
                 $bubble = (bool) ($config['bubble'] ?? true);
                 $name = is_string($config['name'] ?? null) ? $config['name'] : 'mothtrap';
-                $handler = new MothtrapLogHandler(static fn(): Client => $app->make(Client::class), $level, $bubble, $name, $early);
+                $handler = new MothtrapLogHandler($client, $level, $bubble, $name, $early);
 
                 return new Logger($name, [$handler]);
             });

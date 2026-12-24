@@ -4,6 +4,28 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Changed
+
+- The package needs the version of `mothtrap/mothtrap-php` after 0.7.0. Its CHANGELOG has the other changes, for example the new rules of the scrubber.
+- An event has `extra.exception_context`: the result of `context()` of the exception and of `buildContextUsing()`. It has `contexts.laravel`: the visible data of the `Context` facade, also in a queue job. The scrubber applies to both. `send_app_context` (`MOTHTRAP_SEND_APP_CONTEXT`) turns them off.
+- An exception that your code gives to `report()` has `handled: true`. Before, it had `handled: false`.
+- An exception has the level that your app set with `$exceptions->level()`. Before, the level was always `error`.
+- A log line with an exception has its own text in `extra.log_message`.
+- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared.
+- A stack in a text, for example from `getTraceAsString()`, has no arguments of the calls. If your app logs such a text as the message, and `zend.exception_ignore_args` is off, Mothtrap makes a new issue one time.
+
+### Added
+
+- The configuration keys `min_level` (`MOTHTRAP_MIN_LEVEL`), `ignore_messages`, `ignore_transactions`, `ignore_loggers` and `debug` (`MOTHTRAP_DEBUG`). The README section "Choose what to report" describes them.
+- The configuration keys `tags`, `scrub_allow`, `scrub`, `before_breadcrumb`, `context_lines`, `include_frame_vars`, `dist` and `compress`. Also each other option of `mothtrap-php` that has an effect in Laravel.
+- The package logs one line with the keys of `config/mothtrap.php` that have no effect, for example a key with a typing error.
+
+### Fixed
+
+- Under Octane, the log channel lost all its events when the first request of a worker wrote no log line. The events of the exception handler arrived.
+- A text in a log line that looks like an exception cannot select a line of a config file. Before, this was possible in an app with no config cache.
+- In SQLite, `contexts.database` has no value after `is distinct from` with a comment between the words.
+
 ## [0.6.0] - 2026-12-24
 
 ### Changed

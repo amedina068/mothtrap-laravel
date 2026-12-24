@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Container\Container as CurrentContainer;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -14,6 +15,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Log\Context\Repository;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
@@ -45,6 +47,7 @@ final class EventContext
         private readonly Container $app,
         private readonly MothtrapManager $manager,
         private readonly SendGate $gate,
+        private readonly bool $sendsAppContext = true,
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
@@ -54,6 +57,7 @@ final class EventContext
     {
         $this->client->addIntegration('exception_handler');
         $this->client->addEventProcessor($this->process(...));
+        $this->client->resolveTransactionUsing($this->transactionOf(...));
 
         $events->listen(RouteMatched::class, $this->gate->listener(function (RouteMatched $event): void {
             $route = $event->route;
@@ -72,6 +76,9 @@ final class EventContext
         // A healthy request does not need these objects.
         $this->cleaner ??= new EventCleaner();
         $this->blade ??= new BladeFrames($this->client->options);
+        if ($this->sendsAppContext) {
+            $event = $this->addAppContext($event, $hint);
+        }
         $event = $this->cleaner->clean($event);
         // The user and the request come from the code of the app, for example
         // a guard. If one of them fails, the event goes without it.
@@ -91,6 +98,62 @@ final class EventContext
         }
 
         return $event;
+    }
+
+    /**
+     * Adds the data that the app gives to its own log: the context of the
+     * exception, and the visible data of the Context facade. The app hides
+     * the other data of the facade from its log, so the SDK does not read it.
+     *
+     * @param  array<mixed>  $event
+     * @return array<mixed>
+     */
+    private function addAppContext(array $event, ?Throwable $hint): array
+    {
+        try {
+            $context = $hint === null ? [] : (new AppExceptions($this->app))->context($hint);
+            $extra = is_array($event['extra'] ?? null) ? $event['extra'] : [];
+            if ($context !== [] && ! isset($extra['exception_context'])) {
+                $event['extra'] = ['exception_context' => $context] + $extra;
+            }
+        } catch (Throwable $error) {
+            $this->client->logger()->error('The event has no exception context: ' . $error->getMessage());
+        }
+        try {
+            // Under Octane, each request has its own container with its own data.
+            $app = CurrentContainer::getInstance();
+            $data = $app->bound(Repository::class) ? $app->make(Repository::class)->all() : [];
+            if ($data !== []) {
+                $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
+                $contexts['laravel'] = (is_array($contexts['laravel'] ?? null) ? $contexts['laravel'] : []) + $data;
+                $event['contexts'] = $contexts;
+            }
+        } catch (Throwable $error) {
+            $this->client->logger()->error('The event has no data of the Context facade: ' . $error->getMessage());
+        }
+
+        return $event;
+    }
+
+    /**
+     * The transaction that process() and FailureScopes give to an event. The
+     * option ignore_transactions needs it before the SDK builds the event.
+     */
+    private function transactionOf(?string $current, ?Throwable $hint): ?string
+    {
+        $kept = $this->manager->failures()->transaction($hint);
+        if ($kept !== null) {
+            return $kept;
+        }
+        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        $route = $request instanceof Request ? $request->route() : null;
+        if (! $request instanceof Request || ! $route instanceof Route) {
+            return $current;
+        }
+        $transaction = self::transaction($request, $route);
+        $component = ($current ?? $transaction) === $transaction ? self::livewireComponent($request) : null;
+
+        return $component !== null ? 'livewire ' . $component : $current ?? $transaction;
     }
 
     /**
@@ -222,15 +285,8 @@ final class EventContext
      */
     private function addLivewire(array $event, Request $request, Route $route): array
     {
-        if (! $request->headers->has('X-Livewire')) {
-            return $event;
-        }
-        $components = $request->json('components');
-        $snapshot = is_array($components) && count($components) === 1 ? Arr::get($components, '0.snapshot') : null;
-        $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : null;
-        $name = is_array($snapshot) ? Arr::get($snapshot, 'memo.name') : null;
-        // The browser sends the name, so only the characters of a name are valid.
-        if (! is_string($name) || preg_match('~^[\w.:/\-]{1,150}$~D', $name) !== 1) {
+        $name = self::livewireComponent($request);
+        if ($name === null) {
             return $event;
         }
         if (($event['transaction'] ?? null) === self::transaction($request, $route)) {
@@ -239,6 +295,20 @@ final class EventContext
         $event['contexts'] = (is_array($event['contexts'] ?? null) ? $event['contexts'] : []) + ['livewire' => ['component' => $name]];
 
         return $event;
+    }
+
+    private static function livewireComponent(Request $request): ?string
+    {
+        if (! $request->headers->has('X-Livewire')) {
+            return null;
+        }
+        $components = $request->json('components');
+        $snapshot = is_array($components) && count($components) === 1 ? Arr::get($components, '0.snapshot') : null;
+        $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : null;
+        $name = is_array($snapshot) ? Arr::get($snapshot, 'memo.name') : null;
+
+        // The browser sends the name, so only the characters of a name are valid.
+        return is_string($name) && preg_match('~^[\w.:/\-]{1,150}$~D', $name) === 1 ? $name : null;
     }
 
     /**

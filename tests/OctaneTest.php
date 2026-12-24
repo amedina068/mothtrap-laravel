@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Laravel\Octane\ApplicationFactory;
@@ -65,6 +66,15 @@ final class OctaneTest extends TestCase
             }
 
             return 'ok';
+        });
+        Route::get('/channel', static function (): string {
+            Log::getLogger();
+
+            return 'ok';
+        });
+        Route::get('/context/{id}', static function (string $id): never {
+            Context::add('trace_id', $id);
+            throw new RuntimeException('boom');
         });
         Route::get('/boom', static fn() => throw new RuntimeException('boom'));
         Route::get('/user', static function (): never {
@@ -165,6 +175,32 @@ final class OctaneTest extends TestCase
         self::assertSame([1, 2, 3], $this->probe->moments);
         self::assertCount(181, $this->probe->events());
         self::assertSame([], $this->octane->errors);
+    }
+
+    public function test_the_log_channel_works_after_a_request_with_no_log_line(): void
+    {
+        // Octane removes the container of the first request, and keeps the log
+        // channel that this request made.
+        $this->worker(Request::create('/channel'), Request::create('/warnings/2'), Request::create('/warnings/2'))->run();
+
+        self::assertCount(4, $this->probe->events());
+    }
+
+    protected function tags($app): void
+    {
+        $this->override($app, ['mothtrap.tags' => ['region' => 'mx']]);
+    }
+
+    #[DefineEnvironment('tags')]
+    public function test_each_request_has_its_own_data_of_the_context_facade_and_the_tags_stay(): void
+    {
+        $this->worker(Request::create('/context/one'), Request::create('/context/two'), Request::create('/warnings/1'))->run();
+        [$one, $two, $none] = $this->probe->events();
+
+        self::assertSame(['trace_id' => 'one'], $one['contexts']['laravel']);
+        self::assertSame(['trace_id' => 'two'], $two['contexts']['laravel']);
+        self::assertArrayNotHasKey('laravel', $none['contexts']);
+        self::assertSame([['region' => 'mx'], ['region' => 'mx'], ['region' => 'mx']], [$one['tags'], $two['tags'], $none['tags']]);
     }
 
     public function test_a_sync_job_in_a_request_does_not_send_before_the_response(): void

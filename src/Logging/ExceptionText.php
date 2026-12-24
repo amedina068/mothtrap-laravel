@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Logging;
 
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Env;
 use Mothtrap\Laravel\Integrations\SqlText;
 
@@ -14,7 +16,7 @@ use Mothtrap\Laravel\Integrations\SqlText;
  *
  * A person can write such a text, for example in a form that the app logs. So
  * a path in it is only a text, until PHP says that it already runs this file.
- * The class does no file operation.
+ * The class reads no file.
  *
  * The class keeps no argument of a call. An argument can be a password.
  *
@@ -26,6 +28,9 @@ final class ExceptionText
 
     /** The start of a line of the stack, up to the arguments. */
     private const CALL = '~^#(\d{1,9}) (?:\[internal function\]|(.+?)\((\d{1,9})\)): ((?:[^\s({]|\{[^}]{0,1024}\})+)\(~';
+
+    /** A call of a stack in any text, with its arguments. The core can cut the text in an argument. */
+    private const ARGUMENTS = '~#\d{1,9} (?:\[internal function\]|[^\n]{1,4096}?\(\d{1,9}\)): (?:[^\s({]|\{[^}\n]{0,1024}\})++\K\([^\n]++~';
 
     private const LAST = '~^#(\d{1,9}) \{main\}(.*)$~';
 
@@ -97,6 +102,25 @@ final class ExceptionText
     }
 
     /**
+     * Says fast if a text can have a call of a stack.
+     */
+    public static function hasCalls(string $text): bool
+    {
+        return str_contains($text, '): ') && preg_match('~#\d++ ~', $text) === 1 || str_contains($text, ' [internal function]: ');
+    }
+
+    /**
+     * Removes the arguments of the calls from a text, for example from the
+     * result of getTraceAsString(). PHP writes them when
+     * zend.exception_ignore_args is off, and one of them can be a password.
+     */
+    public static function withoutArguments(string $text): string
+    {
+        // If PCRE stops at a limit, the text can still have an argument.
+        return self::hasCalls($text) ? preg_replace(self::ARGUMENTS, '()', $text) ?? '[a stack that the SDK cannot read]' : $text;
+    }
+
+    /**
      * @return list<string>
      */
     private static function parts(string $text): array
@@ -127,8 +151,9 @@ final class ExceptionText
     }
 
     /**
-     * Says if PHP already runs all these files in this process. The cached
-     * config has the secrets of the app, so it is never one of them.
+     * Says if PHP already runs all these files in this process. The config
+     * files and the cached config can have the secrets of the app, so none of
+     * them is valid.
      *
      * @param  list<array<string, mixed>>  $trace
      */
@@ -137,6 +162,14 @@ final class ExceptionText
         $files = array_filter([$file, ...array_column($trace, 'file')], is_string(...));
         if (array_diff($files, get_included_files()) !== [] || preg_grep('~[/\\\\]bootstrap[/\\\\]cache[/\\\\]~', $files) !== []) {
             return false;
+        }
+        $app = Container::getInstance();
+        $folder = $app instanceof Application ? $app->configPath() : '';
+        // PHP gives the real path of a file, and the path of the app can have a link.
+        foreach (array_filter([$folder, $folder === '' ? '' : (string) realpath($folder)]) as $path) {
+            if (array_filter($files, static fn(string $file): bool => str_starts_with($file, rtrim($path, '/\\') . DIRECTORY_SEPARATOR)) !== []) {
+                return false;
+            }
         }
         $config = Env::get('APP_CONFIG_CACHE');
 

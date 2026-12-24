@@ -191,7 +191,7 @@ final class QueueIntegration
     private function captureFailure(Throwable $exception): void
     {
         if ($this->app->make(ExceptionHandler::class)->shouldReport($exception)) {
-            $this->client->captureException($exception, ['type' => 'laravel.queue', 'handled' => false]);
+            $this->client->captureException($exception, ['type' => 'laravel.queue', 'handled' => false], (new AppExceptions($this->app))->level($exception));
         }
     }
 

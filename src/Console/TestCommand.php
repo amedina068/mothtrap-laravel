@@ -59,6 +59,9 @@ final class TestCommand extends Command
         $options['mode'] = 'request';
         $options['sample_rate'] = 1.0;
         $options['before_send'] = null;
+        foreach (['min_level', 'ignore_exceptions', 'ignore_messages', 'ignore_transactions', 'ignore_loggers'] as $option) {
+            unset($options[$option]);
+        }
         $options['logger'] = static function (string $message) use (&$logged): void {
             $logged[] = $message;
         };
