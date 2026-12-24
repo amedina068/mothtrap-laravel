@@ -1,0 +1,68 @@
+# Upgrade
+
+The [changelog](../CHANGELOG.md) has all the changes of each version. If you skip a version, do the steps of each version in order.
+
+After each upgrade, run `php artisan config:cache`. Then restart the workers with `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
+
+## From 0.6 to 0.7
+
+CAUTION: Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' => false`. Version 0.7 turns the scrubber off, and secrets leave the app. If you do not want this, delete the line.
+
+1. Install the new version. This command does not update Laravel:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.7" --with-dependencies
+   ```
+
+2. The event now has the result of `context()` of an exception and the visible data of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+3. If your app adds fields to the user, for example `plan`, the event now has them. Read [Users and privacy](../README.md#users-and-privacy).
+4. Read the PHP error log. The package writes one line for each key of `config/mothtrap.php` that has a wrong value or no effect.
+
+## From 0.5 to 0.6
+
+1. Install the new version:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.6" --with-dependencies
+   ```
+
+2. Expect some new issues one time. These errors can make a new issue: PHP warnings, errors in Blade views, exceptions of an anonymous class, log lines of `Log::error($exception)`, and fatal errors with PHP 8.5. Resolve the old issues.
+3. If you have an alert or a filter for the update route of Livewire, for example `POST /livewire/update`, change it to `livewire <component>`.
+4. If your app calls `init()` of `mothtrap-php` or makes a `Mothtrap\Client`, read the breaking changes of [mothtrap-php 0.7.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+
+## From 0.4 to 0.5
+
+1. Install the new version:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.5" --with-dependencies
+   ```
+
+2. Look at `cache_store` in `config/mothtrap.php`. With no value, the state is now in private files, and not in the default cache store. If you set it, read [The shared state](sending.md#the-shared-state).
+3. Look for log lines and scope data with a DTO, an API resource, a `Fluent` or a model with its own `toArray()`. The event now has only the class name. If you need the data, give the array, for example `$dto->toArray()`.
+4. Remove `|| true` after `php artisan mothtrap:deploy`. If an outage of Mothtrap must stop your deploy script, add `--strict`.
+5. If your app has its own `TransportInterface` or makes a `Mothtrap\Client`, read the breaking changes of [mothtrap-php 0.5.0 and 0.6.0](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+6. Look at the exception handler of your app. If it does not call `parent::report()`, or implements only the `ExceptionHandler` contract, call `Mothtrap::captureException($e)` in `report()`.
+7. Run `php artisan mothtrap:test`.
+
+A job that calls `$this->fail()` and a job that reaches its timeout now make an event. So Mothtrap can show new issues.
+
+## From rustybar-laravel 0.1
+
+`mothtrap/mothtrap-laravel` is the new name of `rustybar/rustybar-laravel`. Your server key stays the same.
+
+1. Replace the package:
+
+   ```sh
+   composer remove rustybar/rustybar-laravel rustybar/rustybar-php
+   composer require mothtrap/mothtrap-laravel
+   ```
+
+2. Remove the `vcs` entries of the old packages from `composer.json`.
+3. Change the namespace `Rustybar\` to `Mothtrap\`. The facade `Rustybar` is now `Mothtrap`.
+4. In `config/logging.php`, change the channel driver `rustybar` to `mothtrap`.
+5. Rename the variables `RUSTYBAR_*` to `MOTHTRAP_*`, for example `RUSTYBAR_URL` to `MOTHTRAP_URL`.
+6. If the app has `config/rustybar.php`, rename it to `config/mothtrap.php`. Change `Rustybar\Release` in it to `Mothtrap\Release`.
+7. Run `php artisan mothtrap:test`.
+
+Until version 1.0.0, the package reads the old variables and the old `config/rustybar.php`, and logs one warning for each. With a cached config, the warning shows only for a variable of the process environment.
