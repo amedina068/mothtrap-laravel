@@ -391,6 +391,67 @@ final class QueueSendTest extends TestCase
         self::assertSame(['the second message', 'Failed ' . ScriptedJob::class], array_column($this->eventOf('the job')['breadcrumbs'], 'message'));
     }
 
+    public function test_a_sync_job_that_resets_and_fails_has_only_the_data_after_its_reset(): void
+    {
+        foreach (['alice', 'bob', 'carol'] as $name) {
+            $this->script($name, static function () use ($name): void {
+                Mothtrap::reset();
+                Mothtrap::getScope()->setUser(['id' => $name])->setTag('message', $name);
+                if ($name !== 'alice') {
+                    throw new RuntimeException($name . ' failed');
+                }
+            });
+            try {
+                ScriptedJob::dispatchSync($name);
+            } catch (RuntimeException $caught) {
+                report($caught);
+            }
+        }
+        $this->client()->flush();
+
+        self::assertCount(2, $this->probe->events());
+        foreach (['bob', 'carol'] as $name) {
+            $event = $this->eventOf($name . ' failed');
+            self::assertSame(['id' => $name], $event['user']);
+            self::assertSame(['message' => $name], $event['tags']);
+        }
+    }
+
+    /**
+     * The event of a job that throws or calls fail() still has the data that
+     * the job set after its reset.
+     */
+    #[TestWith(['ends', 0])]
+    #[TestWith(['throws', 1])]
+    #[TestWith(['calls fail', 1])]
+    public function test_a_worker_job_that_resets_gives_no_data_to_the_next_job(string $end, int $failures): void
+    {
+        $this->script('first', static function (ScriptedJob $job) use ($end): void {
+            Mothtrap::reset();
+            Mothtrap::getScope()->setUser(['id' => 'alice'])->setTag('of', 'the first job');
+            match ($end) {
+                'ends' => null,
+                'throws' => throw new RuntimeException('the first job'),
+                'calls fail' => $job->fail(new RuntimeException('the first job')),
+            };
+        });
+        $this->script('second', static fn() => self::warnings(1));
+        dispatch(new ScriptedJob('first'));
+        dispatch(new ScriptedJob('second'));
+        $this->work();
+
+        self::assertCount($failures + 1, $this->probe->events());
+        if ($failures === 1) {
+            $event = $this->eventOf('the first job');
+            self::assertSame(['id' => 'alice'], $event['user']);
+            self::assertSame(['of' => 'the first job'], $event['tags']);
+        }
+        $event = $this->eventOf('warning 1');
+        self::assertArrayNotHasKey('user', $event);
+        self::assertArrayNotHasKey('tags', $event);
+        self::assertSame('database', $event['contexts']['job']['connection']);
+    }
+
     public function test_one_exception_object_of_many_sync_jobs_uses_no_more_memory(): void
     {
         $error = new RuntimeException('the job');

@@ -164,14 +164,20 @@ final class QueueIntegration
                 $this->captureFailure($job['failure']);
             }
         } finally {
-            // After Mothtrap::reset() in the job, the scope is another one.
+            // After Mothtrap::reset() in the job, the current scope is the base
+            // scope. It has the data that the job set after the reset, and the
+            // scope of the job has the old data.
             $open = $this->client->getScope() === $job['scope'];
             $this->client->popScope();
-            if ($job['thrown'] !== null && $job['job'] instanceof SyncJob) {
+            $sync = $job['job'] instanceof SyncJob;
+            if ($open && $sync && $job['thrown'] !== null) {
                 $this->failures->keep($job['thrown'], $job['scope']);
-                foreach ($open ? $job['scope']->getBreadcrumbs() : [] as $breadcrumb) {
+                foreach ($job['scope']->getBreadcrumbs() as $breadcrumb) {
                     $this->client->getScope()->addBreadcrumb($breadcrumb);
                 }
+            } elseif (! $open && ! $sync) {
+                // The next job of the worker must not have this data.
+                $this->client->getScope()->clear();
             }
             $this->gate->open();
         }
