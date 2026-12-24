@@ -4,6 +4,8 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Changed
 
 - The package requires `mothtrap/mothtrap-php` `^0.7.0`. Its CHANGELOG has the other changes, for example more secret values that the scrubber removes.
