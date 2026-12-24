@@ -7,6 +7,7 @@ namespace Mothtrap\Laravel\Integrations;
 use Mothtrap\Event\SourceReader;
 use Mothtrap\Options;
 use Mothtrap\Quiet;
+use Mothtrap\Scrubber;
 use Mothtrap\Serializer;
 
 /**
@@ -74,6 +75,7 @@ final class BladeFrames
     public function __construct(
         private readonly Options $options,
         private readonly SourceReader $source = new SourceReader(),
+        private readonly ?Scrubber $scrubber = null,
     ) {}
 
     /**
@@ -90,7 +92,7 @@ final class BladeFrames
         // A view that includes itself has many frames of one line.
         $key = $compiled . ':' . $number . ':' . (string) Quiet::run(static fn(): int|false => filemtime($compiled));
         if (! array_key_exists($key, $this->places)) {
-            $this->places = array_slice($this->places, -100, null, true) + [$key => self::place($compiled, $number)];
+            $this->places = array_slice($this->places, -100, null, true) + [$key => $this->place($compiled, $number)];
         }
         $place = $this->places[$key];
         if ($place === null) {
@@ -119,7 +121,7 @@ final class BladeFrames
     /**
      * @return array{path: string, line: int|null, compiled: string}|null
      */
-    private static function place(string $compiled, int $line): ?array
+    private function place(string $compiled, int $line): ?array
     {
         $code = self::read($compiled);
         // Only the last line comes from the compiler. The view can have the same text.
@@ -130,7 +132,7 @@ final class BladeFrames
         return [
             'path' => $match[1],
             'line' => self::line($code, $line, (string) self::read($match[1])),
-            'compiled' => Serializer::cut(trim(explode("\n", $code)[$line - 1] ?? ''), 1024),
+            'compiled' => Serializer::cut(trim(explode("\n", $code)[$line - 1] ?? ''), 1024, $this->scrubber),
         ];
     }
 

@@ -152,6 +152,20 @@ final class AppContextTest extends TestCase
         self::assertStringContainsString('too large', $event['contexts']['laravel']['documents']);
     }
 
+    public function test_a_cut_does_not_hide_a_secret_from_the_scrubber(): void
+    {
+        // The text of the database error makes the package copy the data.
+        $text = str_repeat('a ', 500) . 'https://bob:PRIVATEPRIVATEPRIVATEPRIVATE@host (Connection: mysql, SQL: select 1)';
+        Context::add('url', $text);
+        report(self::error(['url' => $text]));
+
+        $event = $this->onlyEvent();
+        foreach ([$event['extra']['exception_context']['url'], $event['contexts']['laravel']['url']] as $value) {
+            self::assertStringContainsString('a a a', $value);
+            self::assertStringNotContainsString('PRI', $value);
+        }
+    }
+
     public function test_the_exception_context_takes_no_place_from_the_data_of_the_app(): void
     {
         $error = self::error(['rows' => array_fill(0, 100, array_fill(0, 30, 'row'))]);
@@ -301,13 +315,19 @@ final class AppContextTest extends TestCase
 
     public function test_a_hostile_text_costs_little(): void
     {
-        $started = hrtime(true);
+        // The time of the processor. A busy computer does not change it much.
+        $seconds = static function (): float {
+            $usage = (array) getrusage();
+
+            return $usage['ru_utime.tv_sec'] + $usage['ru_utime.tv_usec'] / 1e6;
+        };
+        $started = $seconds();
         foreach (['#1 ', '#1 a(1): ', '#1 (1): {', '#1 x(1): a{b}'] as $part) {
             ExceptionText::withoutArguments('): ' . str_repeat($part, intdiv(8192, strlen($part))));
         }
         ExceptionText::hasCalls(str_repeat('#1', 5_000_000) . '): ');
 
-        self::assertLessThan(1.0, (hrtime(true) - $started) / 1e9);
+        self::assertLessThan(0.5, $seconds() - $started);
     }
 
     public function test_a_forged_text_cannot_select_a_line_of_a_config_file(): void

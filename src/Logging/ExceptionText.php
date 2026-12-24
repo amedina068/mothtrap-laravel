@@ -29,8 +29,12 @@ final class ExceptionText
     /** The start of a line of the stack, up to the arguments. */
     private const CALL = '~^#(\d{1,9}) (?:\[internal function\]|(.+?)\((\d{1,9})\)): ((?:[^\s({]|\{[^}]{0,1024}\})+)\(~';
 
-    /** A call of a stack in any text, with its arguments. The core can cut the text in an argument. */
-    private const ARGUMENTS = '~#\d{1,9} (?:\[internal function\]|[^\n]{1,4096}?\(\d{1,9}\)): (?:[^\s({]|\{[^}\n]{0,1024}\})++\K\([^\n]++~';
+    /**
+     * A call of a stack in any text, with its arguments. The core can cut the
+     * text in an argument. The pattern reads only the first "(12): " after a
+     * "#1", so its time does not grow with the square of the text.
+     */
+    private const ARGUMENTS = '~#\d{1,9} (?>\[internal function\]: |[^\n]{1,4096}?\(\d{1,9}\): )(?:[^\s({]|\{[^}\n]{0,1024}\})++\K\([^\n]++~';
 
     private const LAST = '~^#(\d{1,9}) \{main\}(.*)$~';
 

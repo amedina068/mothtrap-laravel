@@ -15,7 +15,7 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 - An exception that your code gives to `report()` has `handled: true`. Before, it had `handled: false`.
 - An exception has the level that your app set with `$exceptions->level()`. Before, the level was always `error`.
 - A log line with an exception has its own text in `extra.log_message`.
-- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared. The names of a person need `send_user_name`, and an IP address needs `send_user_ip`. A phone number, an address and a birth date become `[Filtered]`, unless `scrub_allow` has the name.
+- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared. The names of a person need `send_user_name`, and an IP address needs `send_user_ip`. A phone number, an address and a birth date become `[Filtered]`, unless `scrub_allow` has the name. The key rules of the scrubber apply to these fields also with `'scrub' => false`.
 - A stack in a text, for example from `getTraceAsString()`, has no arguments of the calls. If your app logs such a text as the message, and `zend.exception_ignore_args` is off, Mothtrap makes a new issue one time.
 
 ### Added

@@ -22,6 +22,7 @@ use Illuminate\Support\Arr;
 use Mothtrap\Client;
 use Mothtrap\Event\EventArray;
 use Mothtrap\Event\RequestCollector;
+use Mothtrap\Event\SourceReader;
 use Mothtrap\Laravel\EarlyCalls;
 use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Laravel\MothtrapManager;
@@ -74,8 +75,12 @@ final class EventContext
     public function process(array $event, ?Throwable $hint): array
     {
         // A healthy request does not need these objects.
-        $this->cleaner ??= new EventCleaner();
-        $this->blade ??= new BladeFrames($this->client->options);
+        $options = $this->client->options;
+        if ($this->cleaner === null || $this->blade === null) {
+            $scrubber = $options->scrub ? RequestCollector::scrubber($options) : null;
+            $this->cleaner = new EventCleaner($scrubber);
+            $this->blade = new BladeFrames($options, new SourceReader($scrubber), $scrubber);
+        }
         if ($this->sendsAppContext) {
             $event = $this->addAppContext($event, $hint);
         }

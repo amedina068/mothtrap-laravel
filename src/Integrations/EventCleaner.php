@@ -6,6 +6,7 @@ namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Database\QueryException;
 use Mothtrap\Laravel\Logging\ExceptionText;
+use Mothtrap\Scrubber;
 use Mothtrap\Serializer;
 
 /**
@@ -29,6 +30,11 @@ final class EventCleaner
      * 98 keys, the class name and the note "[7 more items]" stays the same.
      */
     private const COPY_KEYS = Serializer::MAX_KEYS - 2;
+
+    /**
+     * @param  Scrubber|null  $scrubber  Reads a long text before the cut.
+     */
+    public function __construct(private readonly ?Scrubber $scrubber = null) {}
 
     /**
      * @param  array<mixed>  $event
@@ -125,7 +131,7 @@ final class EventCleaner
             return $value;
         }
 
-        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS))->serialize($value));
+        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS, scrubber: $this->scrubber))->serialize($value));
     }
 
     private function deep(mixed $value): mixed
