@@ -6,6 +6,7 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 | SDK | `mothtrap-php` | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|---|
+| 0.7.x | 0.8.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.6.x | 0.7.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.5.x | 0.6.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.4.x | 0.4.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
@@ -197,11 +198,19 @@ A frame of a compiled Blade view has the path and the line of the Blade file. If
 
 If a person types a wrong command or a wrong option of `artisan` in a terminal, the package makes no event. The same error in a cron job or a deploy script makes an event.
 
-If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event. `Log::error($exception)` gives a log event with the frames of the exception, and with no paths in its title. The messages of the previous exceptions are in `extra.previous`. A person can write a text that looks like an exception, for example in a form that your app logs. So the package reads the source of a file only if PHP already runs this file. In other cases, the event has no frames, and the lines of the stack are in `extra.stack` without the arguments. If the text has SQL, the title is the one of the database error, because a value in the SQL can look like the next exception. `report($exception)` has no such limit.
+If a log line has an exception in its context, under any key, the event has the frames of that exception. Only the key `exception` makes an exception event. `Log::error($exception)` gives a log event with the frames of the exception, and with no paths in its title. The messages of the previous exceptions are in `extra.previous`. A person can write a text that looks like an exception, for example in a form that your app logs. So the package reads the source of a file only if PHP already runs this file. A file in the config folder is never valid, because it can have a secret. In other cases, the event has no frames, and the lines of the stack are in `extra.stack` without the arguments. If the text has SQL, the title is the one of the database error, because a value in the SQL can look like the next exception. `report($exception)` has no such limit.
+
+The event has the data that your app gives to its own log. `extra.exception_context` has the result of `context()` of the exception and of `buildContextUsing()`. `contexts.laravel` has the visible data of the `Context` facade, also in a queue job. The package never reads the hidden data of `Context`. The scrubber applies to all this data. If the event is too large, the package removes this data first. To send none of it, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+
+With `send_app_context`, `context()` and `buildContextUsing()` run two times for each report: one time for the event, and one time for the log of Laravel. If this code is slow or changes data, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+
+If your code calls `report($exception)`, the event says that the exception is handled. If a log line has an exception and its own text, the text is in `extra.log_message`.
 
 One error makes one event. When the exception handler sends an exception, and Laravel also logs it to the `mothtrap` channel, the channel skips it.
 
 The message of a `QueryException` has the SQL with the bindings. The package sends the message without the part that starts at ` (Connection: ` or ` (SQL: `. The same rule applies to each other exception, log record, context, tag and breadcrumb that has a copy of this text, for example a `DeadlockException` or an exception object in a log context. The message of the driver stays, and the scrubber filters the values in it, for example an email address.
+
+If a text has a stack of PHP, for example from `getTraceAsString()`, the package removes the arguments of the calls.
 
 A command line can have a secret, for example in the exception of a failed scheduled task. The scrubber of `mothtrap-php` replaces the value of each option with a sensitive name with `[Filtered]`, for example `--password=x` and `--token x`. The words of `scrub_fields` apply too. The scrubber cannot find a secret in an argument with no name, or in a short option such as `-px`.
 
@@ -210,6 +219,8 @@ A log line runs no query. The SDK reads the attributes of a model and the items 
 An API resource, and a DTO with the interface `JsonSerializable`, `Arrayable` or `Jsonable`, give only the class name. A model or a collection with its own `toArray()`, `getHidden()` or a similar method also gives only the class name, because only your code knows which data is private. If the event needs the data of a DTO, give the array to the log:
 
 ```php
+use Illuminate\Support\Facades\Log;
+
 Log::warning('Order refused', ['order' => $dto->toArray()]);
 ```
 
@@ -220,6 +231,8 @@ Under Octane, each request, task and tick starts with `Client::reset()`: the bas
 In your own daemon, or in the message handlers of Laravel Reverb, call `Mothtrap::reset()` at the start of each message. Without it, an event can have the data of an earlier message. Call `Mothtrap::flush()` after the message. Without it, the events wait in the buffer, because the package has no timer:
 
 ```php
+use Mothtrap\Laravel\Facades\Mothtrap;
+
 while ($message = $consumer->next()) {
     Mothtrap::reset();
     $handler->handle($message);
@@ -228,6 +241,71 @@ while ($message = $consumer->next()) {
 ```
 
 A `SIGTERM` with no handler stops PHP immediately, and the events in the buffer are lost. If your daemon runs for a long time, handle the signal with `$this->trap()` and end the loop.
+
+## Choose what to report
+
+First, Laravel applies the rules of your app: `dontReport`, `ShouldntReport` and `throttle()`. Then the package reads these keys of `config/mothtrap.php`, in the order of the table. They apply to exceptions, log lines, jobs and your own captures.
+
+| Key | Variable | Default | Effect |
+|---|---|---|---|
+| `enabled` | `MOTHTRAP_ENABLED` | `true` | `false` turns off all sends. |
+| `min_level` | `MOTHTRAP_MIN_LEVEL` | none | The lowest level that goes out: `debug`, `info`, `warning`, `error`, `critical` or `fatal`. It only removes events. The `level` of the log channel applies first, and `debug` writes no line for a record below it. An exception has the level of `$exceptions->level()`, or else `error`. |
+| `ignore_exceptions` | | `[]` | Class names. The subclasses count too. |
+| `ignore_loggers` | | `[]` | Names of log channels, as in `config/logging.php`. A `stack` channel needs a `name` (see below). |
+| `ignore_transactions` | | `[]` | Routes, commands, job classes and components, for example `GET /up` and `livewire counter`. |
+| `ignore_messages` | | `[]` | Parts of the message. |
+| `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` | The share of the events that go out. |
+| `before_send` | | `null` | An invokable class or a `[class, method]` pair. It gets the event and the exception, and returns the event, or `null` to drop it. |
+| `debug` | `MOTHTRAP_DEBUG` | `false` | Writes one line in the PHP error log for each event that does not go out, with the cause. |
+
+The [mothtrap-php README](https://github.com/amedina068/mothtrap-php#choose-what-to-report) has the rules for the patterns. `*` stands for any characters in a name, and `/^timeout/i` is a regular expression.
+
+Ignore a health check, an admin job and a message:
+
+```php
+'ignore_transactions' => ['GET /up', 'App\Jobs\Admin\*'],
+'ignore_messages' => ['Connection reset by peer'],
+```
+
+A `stack` channel does not tell its key to the package. Give it a name in `config/logging.php`, and then use `'ignore_loggers' => ['payments']`:
+
+```php
+'payments' => [
+    'driver' => 'stack',
+    'name' => 'payments',
+    'channels' => ['daily', 'mothtrap'],
+],
+```
+
+If a stack has no `name`, Laravel uses the name of the environment, for example `production`. If `ignore_loggers` has the key of such a stack, the package logs one line.
+
+Find out why an event is missing:
+
+```dotenv
+MOTHTRAP_DEBUG=true
+```
+
+Decide with your own class:
+
+```php
+namespace App\Support;
+
+use Throwable;
+
+final class OnlyPaidPlans
+{
+    public function __invoke(array $event, ?Throwable $exception): ?array
+    {
+        return ($event['tags']['plan'] ?? null) === 'free' ? null : $event;
+    }
+}
+```
+
+Then give its name in `config/mothtrap.php`:
+
+```php
+'before_send' => App\Support\OnlyPaidPlans::class,
+```
 
 ## When the package sends
 
@@ -303,7 +381,7 @@ Mothtrap::resolveUserUsing(fn ($user) => [
 ]);
 ```
 
-The options above still decide which fields leave the app. When the app did not load the user, the package does not call the resolver, and the event has no user.
+The options above still decide if the email, the name and the IP address leave the app, also for a field such as `first_name` or `last_login_ip`. A phone number, an address and a birth date become `[Filtered]`, unless `scrub_allow` has the name of the field. Each other field, for example `plan`, goes to `user.data`. When the app did not load the user, the package does not call the resolver, and the event has no user.
 
 The request data has only the header allow list (`Accept`, `Accept-Language`, `Content-Type`, `Content-Length`, `Host`, `Origin`, `Referer`, `User-Agent`, `X-Request-Id`, `X-Forwarded-For`), the query and no body. `X-Forwarded-For` needs `MOTHTRAP_SEND_USER_IP`. The scrubber removes the value of each sensitive key, such as `password`, `token` and `session`. It also removes secret values in free text, such as email addresses and tokens in exception and log messages. The "Privacy defaults" section of the [mothtrap-php README](https://github.com/amedina068/mothtrap-php#privacy-defaults) lists the rules.
 
@@ -326,28 +404,37 @@ The request data has only the header allow list (`Accept`, `Accept-Language`, `C
 |---|---|---|
 | `url` | `MOTHTRAP_URL` | none. It must start with `https://`, or `http://` for an internal host (see [HTTP in Docker](#http-in-docker)). It must have no user name and no password. |
 | `key` | `MOTHTRAP_KEY` | none |
-| `enabled` | `MOTHTRAP_ENABLED` | `true` |
 | `environment` | `MOTHTRAP_ENVIRONMENT` | `APP_ENV` |
 | `release` | `MOTHTRAP_RELEASE` | The commit of `.git/HEAD`, read as a file |
 | `server_name` | `MOTHTRAP_SERVER_NAME` | The host name of the server. `false` sends no name. |
+| `dist` | | `null`, the build of the release |
+| `tags` | | `[]`, tags for all events, for example `['region' => 'mx']`. A tag of the scope with the same name wins. |
+| `send_app_context` | `MOTHTRAP_SEND_APP_CONTEXT` | `true` (see [What the package sends](#what-the-package-sends)) |
 | `attach_stacktrace` | `MOTHTRAP_ATTACH_STACKTRACE` | `false`. If it is `true`, each log line has the stack of its log call. |
-| `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` |
 | `send_user_email`, `send_user_name`, `send_user_ip` | see above | `false` |
 | `send_exception_properties` | `MOTHTRAP_SEND_EXCEPTION_PROPERTIES` | `false` (see [Users and privacy](#users-and-privacy)) |
 | `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` (`small` is 10 KiB or less, `always` is 64 KiB or less) |
 | `request_headers` | | `[]`, more header names to send |
 | `scrub_fields` | | `[]`, more key words to remove |
-| `ignore_exceptions` | | `[]`, exception classes to drop |
+| `scrub_allow` | | `[]`, exact key names that the scrubber keeps, for example `cookie_consent`. A name applies everywhere, also in the query and the body of a request, so never give the name of a credential. |
+| `scrub` | | `true`. `false` turns off the scrubber. |
+| `context_lines` | | `5` source lines before and after the line of a frame |
+| `include_frame_vars` | | `false`. `true` sends the arguments of each call. |
 | `in_app_include`, `in_app_exclude` | | `[]`, path prefixes relative to `base_path()` |
 | `max_breadcrumbs` | | `50` |
-| `before_send` | | `null`, an invokable class or a `[class, method]` pair |
+| `before_breadcrumb` | | `null`, an invokable class or a `[class, method]` pair |
 | `mode` | `MOTHTRAP_MODE` | `auto` (see [When the package sends](#when-the-package-sends)) |
 | `timeout`, `connect_timeout` | | `2.0` and `1.0` seconds. These values are also the maximum. |
 | `outage_pause` | | `60` seconds |
+| `compress` | | `true`, gzip |
 | `max_buffer_items`, `max_buffer_bytes` | | `500` events and 5 MiB. A full buffer drops the new events. |
 | `cache_store` | `MOTHTRAP_CACHE_STORE` | none: private files (see [The send state](#the-send-state)) |
 
+The section [Choose what to report](#choose-what-to-report) has the other keys. `config/mothtrap.php` also accepts each other option of [mothtrap-php](https://github.com/amedina068/mothtrap-php#options), except the options for error handlers and for the request, because Laravel does that work. If your file has no new key, the key has its default. If a key has no effect, the package logs one line with its name.
+
 The SDK sends nothing when `url` or `key` is empty. A setup problem goes to the PHP error log with the prefix `[mothtrap]`, one time for each command and one time in an hour for the web requests.
+
+If the value of another key is not valid, the default of that key applies, and the log gets one line. `before_send` and `scrub_fields` protect your data, so a value that is not valid turns the SDK off.
 
 ### The release
 
@@ -418,6 +505,7 @@ Then read the events in the test. The package sends nothing to a server:
 
 ```php
 use Mothtrap\Laravel\Facades\Mothtrap;
+use Mothtrap\Transport\TransportInterface;
 
 $this->get('/broken')->assertStatus(500);
 
@@ -425,6 +513,20 @@ Mothtrap::flush();
 $events = $this->app->make(TransportInterface::class)->events();
 $this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 ```
+
+## Upgrade from 0.6
+
+1. Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' => false`. Now it turns the scrubber off, and secrets leave the app. If you do not want this, delete the line.
+2. Install the new version. It also updates `mothtrap/mothtrap-php` to 0.8. It does not update Laravel:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.7" --with-dependencies
+   ```
+
+3. The event now has the result of `context()` of an exception and the visible data of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+4. If your app adds fields to the user, for example `plan`, the event now has them. Read the rules in [Users and privacy](#users-and-privacy).
+5. Run `php artisan config:cache`, then restart the workers.
+6. Read the PHP error log. The package writes one line for each key of `config/mothtrap.php` that has a wrong value or no effect.
 
 ## Upgrade from 0.5
 
@@ -489,6 +591,7 @@ A server key that starts with `rbs_` stays valid. A new or rotated key starts wi
 | Output | Fix |
 |---|---|
 | Exceptions arrive, but no log line | Set `LOG_STACK=single,mothtrap` on that server, then run `php artisan config:cache`. See step 6 of [Install](#install). |
+| An event is missing | Set `MOTHTRAP_DEBUG=true`, then read the cause in the PHP error log. |
 | Your tests make issues | See [Tests of your app](#tests-of-your-app). |
 | `MOTHTRAP_URL or MOTHTRAP_KEY is empty` | Set both in `.env`, then run `php artisan config:clear`. |
 | `MOTHTRAP_ENABLED is false` | Set `MOTHTRAP_ENABLED=true`, then run `php artisan config:clear`. |

@@ -53,7 +53,7 @@ final class LogChannelTest extends TestCase
         self::assertSame('warning', $event['level']);
         self::assertSame('bad row', $event['exceptions'][0]['message']);
         self::assertSame(['type' => 'laravel.log', 'handled' => true], $event['exceptions'][0]['mechanism']);
-        self::assertSame(['row' => 7], $event['extra']);
+        self::assertSame(['row' => 7, 'log_message' => 'Import failed'], $event['extra']);
     }
 
     public function test_a_text_under_the_key_exception_stays(): void

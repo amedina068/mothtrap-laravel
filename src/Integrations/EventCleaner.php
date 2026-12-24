@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Database\QueryException;
+use Mothtrap\Laravel\Logging\ExceptionText;
+use Mothtrap\Scrubber;
 use Mothtrap\Serializer;
 
 /**
- * Removes the SQL of a database error from all the texts of an event. The
- * scrubber of the core does not know this text.
+ * Removes the SQL of a database error and the arguments of the calls in a
+ * stack from all the texts of an event. The scrubber of the core does not know
+ * these texts.
  *
  * The app can put any value in the free-form data, for example 200,000 rows
  * or an exception object. So the class first makes a copy with the limits of
@@ -27,6 +30,11 @@ final class EventCleaner
      * 98 keys, the class name and the note "[7 more items]" stays the same.
      */
     private const COPY_KEYS = Serializer::MAX_KEYS - 2;
+
+    /**
+     * @param  Scrubber|null  $scrubber  Reads a long text before the cut.
+     */
+    public function __construct(private readonly ?Scrubber $scrubber = null) {}
 
     /**
      * @param  array<mixed>  $event
@@ -48,39 +56,50 @@ final class EventCleaner
                 }
             }
         }
-        foreach (['message', 'user'] as $key) {
-            if (is_array($event[$key] ?? null)) {
-                $event[$key] = $this->parts($event[$key]);
-            }
+        if (is_array($event['message'] ?? null)) {
+            $event['message'] = $this->parts($event['message']);
+        }
+        // The core moves an unknown field of the user to user.data.
+        if (is_array($event['user'] ?? null)) {
+            $event['user'] = array_map(fn(mixed $value): mixed => $this->data($value, self::DATA_DEPTH), $event['user']);
         }
         if (is_array($event['breadcrumbs'] ?? null)) {
             $event['breadcrumbs'] = array_map(fn(mixed $crumb): mixed => is_array($crumb) ? $this->parts($crumb) : $crumb, $event['breadcrumbs']);
         }
         foreach (['tags', 'fingerprint'] as $key) {
             if (is_array($event[$key] ?? null)) {
-                $event[$key] = array_map(fn(mixed $value): mixed => is_string($value) ? SqlText::cutMessage($value) : $value, $event[$key]);
+                $event[$key] = array_map(fn(mixed $value): mixed => is_string($value) ? self::text($value) : $value, $event[$key]);
             }
         }
         if (is_string($event['transaction'] ?? null)) {
-            $event['transaction'] = SqlText::cutMessage($event['transaction']);
+            $event['transaction'] = self::text($event['transaction']);
         }
 
         return $event;
+    }
+
+    /**
+     * Removes the SQL, and the arguments in a stack that the app wrote as a
+     * text, for example with getTraceAsString().
+     */
+    private static function text(string $text): string
+    {
+        return ExceptionText::withoutArguments(SqlText::cutMessage($text));
     }
 
     private function exception(mixed $exception): mixed
     {
         if (is_array($exception) && is_string($exception['message'] ?? null)) {
             $isQuery = is_string($exception['type'] ?? null) && is_a(explode('@', $exception['type'])[0], QueryException::class, true);
-            $exception['message'] = SqlText::cutMessage($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
+            $exception['message'] = self::text($isQuery ? SqlText::cutQueryException($exception['message']) : $exception['message']);
         }
 
         return $exception;
     }
 
     /**
-     * Cleans the message, a breadcrumb or the user: some texts, and one field
-     * with free-form data.
+     * Cleans the message or a breadcrumb: some texts, and one field with
+     * free-form data.
      *
      * @param  array<mixed>  $value
      * @return array<mixed>
@@ -89,7 +108,7 @@ final class EventCleaner
     {
         foreach (['message', 'formatted', 'template'] as $key) {
             if (is_string($value[$key] ?? null)) {
-                $value[$key] = SqlText::cutMessage($value[$key]);
+                $value[$key] = self::text($value[$key]);
             }
         }
         foreach (['data', 'params'] as $key) {
@@ -112,13 +131,13 @@ final class EventCleaner
             return $value;
         }
 
-        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS))->serialize($value));
+        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS, scrubber: $this->scrubber))->serialize($value));
     }
 
     private function deep(mixed $value): mixed
     {
         if (is_string($value)) {
-            return SqlText::cutMessage($value);
+            return self::text($value);
         }
 
         return is_array($value) ? array_map($this->deep(...), $value) : $value;
@@ -131,7 +150,7 @@ final class EventCleaner
     private static function isClean(mixed $value, int $depth, int &$nodes): bool
     {
         if (is_string($value)) {
-            return ! str_contains($value, 'SQL: ');
+            return ! str_contains($value, 'SQL: ') && ! ExceptionText::hasCalls($value);
         }
         if (! is_array($value) || $depth === 0) {
             return ! is_object($value);

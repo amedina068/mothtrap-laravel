@@ -67,6 +67,16 @@ final class FailureScopes
     }
 
     /**
+     * The transaction that the event of this exception gets, or null.
+     */
+    public function transaction(?Throwable $exception): ?string
+    {
+        $transaction = $exception === null ? null : $this->fields[$exception]['transaction'] ?? null;
+
+        return is_string($transaction) ? $transaction : null;
+    }
+
+    /**
      * @param  array<mixed>  $event
      * @return array<mixed>
      */

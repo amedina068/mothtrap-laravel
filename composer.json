@@ -20,7 +20,7 @@
         "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
         "illuminate/support": "^11.0 || ^12.0 || ^13.0",
         "monolog/monolog": "^3.0",
-        "mothtrap/mothtrap-php": "^0.7.0"
+        "mothtrap/mothtrap-php": "^0.8.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.4",
@@ -53,7 +53,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.6.x-dev"
+            "dev-main": "0.7.x-dev"
         },
         "laravel": {
             "providers": [
