@@ -60,15 +60,18 @@ return [
     // More key words for the scrubber, in addition to the default words.
     'scrub_fields' => [],
 
-    // Key names that the scrubber keeps, for example 'code'. The rules for the
-    // values, for example for card numbers, still apply.
+    // Key names that the scrubber keeps, for example 'cookie_consent'. A name
+    // applies everywhere, also in the query and the body of a request, so never
+    // give the name of a credential. It also keeps a phone number, an address
+    // or a birth date of the user. The rules for the values still apply.
     'scrub_allow' => [],
 
     // false turns off the scrubber, and then the server is the only filter.
     'scrub' => true,
 
     // The lowest level that goes out: debug, info, warning, error, critical or
-    // fatal. null sends all levels.
+    // fatal. null sends all levels. It only removes events: the level of the log
+    // channel applies first, and debug writes no line for a record below it.
     'min_level' => env('MOTHTRAP_MIN_LEVEL'),
 
     // Exception classes that the SDK does not send. The dontReport list of
@@ -79,6 +82,10 @@ return [
     // when its transaction or its log channel is equal to one of them. "*"
     // stands for any characters in a transaction and in a channel. A text such
     // as '/^timeout/i' is a regular expression.
+    //
+    // A stack in config/logging.php needs a name, for example
+    // 'payments' => ['driver' => 'stack', 'name' => 'payments', ...]. With no
+    // name, its log lines have the name of the environment.
     'ignore_messages' => [],
     'ignore_transactions' => [],
     'ignore_loggers' => [],

@@ -22,6 +22,7 @@ use Mothtrap\Laravel\Integrations\EventContext;
 use Mothtrap\Laravel\Integrations\OctaneIntegration;
 use Mothtrap\Laravel\Integrations\QueueIntegration;
 use Mothtrap\Laravel\Integrations\SendGate;
+use Mothtrap\Laravel\Logging\ChannelNames;
 use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Level;
 use Mothtrap\Mothtrap as GlobalMothtrap;
@@ -88,6 +89,10 @@ final class MothtrapServiceProvider extends ServiceProvider
         /** @var Dispatcher $events */
         $events = $this->app->make('events');
         $config = $this->config();
+        $stacks = ChannelNames::stacksWithNoName($this->app->make('config')->get('logging.channels'), $client->options->ignoreLoggers, self::environment($this->app));
+        foreach ($stacks as $stack) {
+            $client->logger()->setup("The option ignore_loggers has the channel {$stack}, but a stack gives no name to its log lines. Add 'name' => '{$stack}' to this channel in config/logging.php.");
+        }
         $breadcrumbs = is_array($config['breadcrumbs'] ?? null) ? $config['breadcrumbs'] : [];
         $gate = new SendGate($client);
         // The event gets the data of the job before EventContext cleans it.
@@ -157,11 +162,22 @@ final class MothtrapServiceProvider extends ServiceProvider
                 $level = MothtrapServiceProvider::monologLevel($config['level'] ?? null);
                 $bubble = (bool) ($config['bubble'] ?? true);
                 $name = is_string($config['name'] ?? null) ? $config['name'] : 'mothtrap';
-                $handler = new MothtrapLogHandler($client, $level, $bubble, $name, $early);
+                $keys = ChannelNames::current($config, $app->make('config')->get('logging.channels'));
+                $handler = new MothtrapLogHandler($client, $level, $bubble, $name, $early, $keys);
 
                 return new Logger($name, [$handler]);
             });
         });
+    }
+
+    /**
+     * The name that the log manager gives to a channel with no name.
+     */
+    private static function environment(Container $app): string
+    {
+        $name = $app->bound('env') ? $app->make('env') : null;
+
+        return is_string($name) ? $name : 'production';
     }
 
     /**

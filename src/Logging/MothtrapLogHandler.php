@@ -25,6 +25,7 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
     /**
      * @param  Client|(Closure(): Client)  $client
      * @param  EarlyCalls|null  $early  Keeps the records until the SDK is ready.
+     * @param  list<string>  $keys  The keys of the channel in config/logging.php, for ignore_loggers.
      */
     public function __construct(
         private Client|Closure $client,
@@ -32,6 +33,7 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         bool $bubble = true,
         private readonly string $channel = 'mothtrap',
         private readonly ?EarlyCalls $early = null,
+        private readonly array $keys = [],
     ) {
         parent::__construct($level, $bubble);
     }
@@ -65,7 +67,15 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
      */
     public function handle(LogRecord $record): bool
     {
-        if (! $this->getLevel()->includes($record->level) || ($this->isReady() && ! $this->client()->isEnabled())) {
+        if (! $this->getLevel()->includes($record->level)) {
+            return false;
+        }
+        if ($this->isReady() && ! $this->client()->isEnabled()) {
+            // The exception handler already explained its exceptions.
+            if (! $this->isReported($record->context['exception'] ?? null)) {
+                $this->client()->explainOff();
+            }
+
             return false;
         }
         if ($this->processors !== []) {
@@ -80,6 +90,11 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         return ! $this->getBubble();
     }
 
+    private function isReported(mixed $exception): bool
+    {
+        return $exception instanceof Throwable && (ConsoleIntegration::isTypingError($exception) || $this->client()->wasCaptured($exception));
+    }
+
     private function send(LogRecord $record): void
     {
         try {
@@ -91,10 +106,16 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
 
     protected function write(LogRecord $record): void
     {
+        // Laravel also logs each exception that it reports.
+        if ($this->isReported($record->context['exception'] ?? null)) {
+            return;
+        }
         // The event has the name of the channel of the package. A stack of
         // channels gives its own name to the record.
-        if ($record->channel !== $this->channel && $this->client()->ignoresLogger($record->channel)) {
-            return;
+        foreach (array_unique([$record->channel, ...$this->keys]) as $name) {
+            if ($name !== $this->channel && $this->client()->ignoresLogger($name)) {
+                return;
+            }
         }
         $level = Level::fromLogLevel($record->level->getName());
         $context = $record->context;
@@ -113,13 +134,9 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         }
 
         if ($exception instanceof Throwable) {
-            // Laravel also logs each exception that it reports.
-            if (ConsoleIntegration::isTypingError($exception) || $this->client()->wasCaptured($exception)) {
-                return;
-            }
             // The message of the event is the message of the exception.
             if ($record->message !== '' && $record->message !== $exception->getMessage() && ! isset($extra['log_message'])) {
-                $fields['extra'] = ['log_message' => ExceptionText::read($record->message)->message ?? $record->message] + $extra;
+                $fields['extra'] = $extra + ['log_message' => ExceptionText::read($record->message)->message ?? $record->message];
             }
             $this->client()->captureException($exception, ['type' => 'laravel.log', 'handled' => true], $level, $fields);
 

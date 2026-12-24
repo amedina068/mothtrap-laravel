@@ -6,18 +6,22 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ### Changed
 
-- The package needs the version of `mothtrap/mothtrap-php` after 0.7.0. Its CHANGELOG has the other changes, for example the new rules of the scrubber.
+- **Look at `scrub` in `config/mothtrap.php` before you update.** `'scrub' => false` had no effect before. Now it turns the scrubber off, and secrets leave the app.
+- These keys of `config/mothtrap.php` also had no effect before, and now they have one: `scrub_allow`, `include_frame_vars`, `context_lines`, `before_breadcrumb`, `dist`, `compress`, and each other option of `mothtrap-php` that applies in Laravel.
+- The package needs the version of `mothtrap/mothtrap-php` after 0.7.0. Its CHANGELOG has the other changes.
+- The scrubber keeps `author`, `author_id`, `token_count`, `session_minutes`, `boarding_pass`, `country[code]`, `error[code]`, `sort[key]` and similar names. Before, their values were `[Filtered]`. To filter a name again, add it to `scrub_fields`.
+- `contexts.exception` has the code of an exception, when it is not 0, and the SQLSTATE of a database error.
 - An event has `extra.exception_context`: the result of `context()` of the exception and of `buildContextUsing()`. It has `contexts.laravel`: the visible data of the `Context` facade, also in a queue job. The scrubber applies to both. `send_app_context` (`MOTHTRAP_SEND_APP_CONTEXT`) turns them off.
 - An exception that your code gives to `report()` has `handled: true`. Before, it had `handled: false`.
 - An exception has the level that your app set with `$exceptions->level()`. Before, the level was always `error`.
 - A log line with an exception has its own text in `extra.log_message`.
-- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared.
+- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared. The names of a person need `send_user_name`, and an IP address needs `send_user_ip`. A phone number, an address and a birth date become `[Filtered]`, unless `scrub_allow` has the name.
 - A stack in a text, for example from `getTraceAsString()`, has no arguments of the calls. If your app logs such a text as the message, and `zend.exception_ignore_args` is off, Mothtrap makes a new issue one time.
 
 ### Added
 
 - The configuration keys `min_level` (`MOTHTRAP_MIN_LEVEL`), `ignore_messages`, `ignore_transactions`, `ignore_loggers` and `debug` (`MOTHTRAP_DEBUG`). The README section "Choose what to report" describes them.
-- The configuration keys `tags`, `scrub_allow`, `scrub`, `before_breadcrumb`, `context_lines`, `include_frame_vars`, `dist` and `compress`. Also each other option of `mothtrap-php` that has an effect in Laravel.
+- The configuration keys `tags`, `scrub_allow`, `scrub`, `before_breadcrumb`, `context_lines`, `include_frame_vars`, `dist` and `compress`.
 - The package logs one line with the keys of `config/mothtrap.php` that have no effect, for example a key with a typing error.
 
 ### Fixed

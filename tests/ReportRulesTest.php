@@ -11,11 +11,15 @@ use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use LogicException;
+use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Facades\Mothtrap;
+use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Laravel\Tests\Fixtures\CountBreadcrumbs;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Options;
+use Mothtrap\Scope;
+use Mothtrap\Transport\TransportInterface;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -139,7 +143,7 @@ final class ReportRulesTest extends TestCase
             'mothtrap.include_frame_vars' => true,
             'mothtrap.compress' => false,
             'mothtrap.scrub' => false,
-            'mothtrap.scrub_allow' => ['code'],
+            'mothtrap.scrub_allow' => ['cookie_consent'],
             'mothtrap.before_breadcrumb' => CountBreadcrumbs::class,
         ]);
     }
@@ -148,7 +152,7 @@ final class ReportRulesTest extends TestCase
     public function test_the_config_gives_all_the_options_to_the_core(): void
     {
         $options = $this->client()->options;
-        self::assertSame(['42', 1, true, false, false, ['code']], [$options->dist, $options->contextLines, $options->includeFrameVars, $options->compress, $options->scrub, $options->scrubAllow]);
+        self::assertSame(['42', 1, true, false, false, ['cookie_consent']], [$options->dist, $options->contextLines, $options->includeFrameVars, $options->compress, $options->scrub, $options->scrubAllow]);
 
         Mothtrap::addBreadcrumb('keep');
         Mothtrap::addBreadcrumb('drop');
@@ -242,13 +246,167 @@ final class ReportRulesTest extends TestCase
         self::assertSame('critical', $this->onlyEvent()['level']);
     }
 
+    protected function channels($app): void
+    {
+        LogLines::$lines = [];
+        $this->override($app, [
+            'mothtrap.debug' => true,
+            'mothtrap.logger' => [LogLines::class, 'add'],
+            'mothtrap.ignore_loggers' => ['payments', 'billing', 'plain', 'named'],
+            // The same config as the channel mothtrap, and no name.
+            'logging.channels.payments' => ['driver' => 'mothtrap', 'level' => 'warning'],
+            'logging.channels.invoices' => ['driver' => 'stack', 'channels' => 'payments'],
+            'logging.channels.billing' => ['driver' => 'stack', 'channels' => ['invoices', 'mothtrap']],
+            'logging.channels.named' => ['driver' => 'stack', 'name' => 'named', 'channels' => ['mothtrap']],
+            'logging.channels.plain' => ['driver' => 'stack', 'channels' => ['null']],
+        ]);
+    }
+
+    #[DefineEnvironment('channels')]
+    public function test_ignore_loggers_knows_the_key_of_a_channel_with_no_name(): void
+    {
+        self::assertCount(1, LogLines::$lines);
+        self::assertStringContainsString("'name' => 'billing'", LogLines::$lines[0]);
+        LogLines::$lines = [];
+
+        Log::channel('payments')->error('a');
+        Log::channel('invoices')->error('b');
+        Log::channel('named')->error('c');
+        self::assertSame([], $this->sentEvents());
+        self::assertCount(3, LogLines::$lines);
+
+        Log::channel('mothtrap')->error('kept 1');
+        Log::error('kept 2');
+        // A stack with no name: the line of the setup told the developer.
+        Log::channel('billing')->error('kept 3');
+        self::assertSame(['kept 1', 'kept 2', 'kept 3'], array_map(static fn(array $event): string => $event['message']['formatted'], $this->sentEvents()));
+    }
+
+    protected function environmentName($app): void
+    {
+        LogLines::$lines = [];
+        $this->override($app, ['mothtrap.logger' => [LogLines::class, 'add'], 'mothtrap.ignore_loggers' => ['testing', 'stack']]);
+    }
+
+    #[DefineEnvironment('environmentName')]
+    public function test_the_name_of_the_environment_is_the_logger_of_a_stack_with_no_name(): void
+    {
+        Log::error('ignored');
+
+        self::assertSame([], $this->sentEvents());
+        self::assertSame([], LogLines::$lines);
+    }
+
+    #[DefineEnvironment('channels')]
+    public function test_debug_writes_no_line_for_an_exception_that_arrived(): void
+    {
+        LogLines::$lines = [];
+        $error = new RuntimeException('arrives');
+        report($error);
+        Log::channel('payments')->error('arrives', ['exception' => $error]);
+        Log::channel('named')->error('arrives', ['exception' => $error]);
+
+        self::assertSame('arrives', $this->onlyEvent()['exceptions'][0]['message']);
+        self::assertSame([], LogLines::$lines);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function offCauses(): iterable
+    {
+        yield 'enabled' => [['enabled' => false], 'the option enabled is false'];
+        yield 'a config that is not valid' => [['mode' => 'fast'], 'the configuration in config/mothtrap.php is not valid'];
+        yield 'a service that fails' => [['http_client' => 'missing.service'], 'the SDK failed to start'];
+        yield 'no key' => [['key' => null], 'the option url or the option key is empty'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    #[DataProvider('offCauses')]
+    public function test_debug_tells_the_real_cause_when_the_sdk_is_off(array $config, string $cause): void
+    {
+        $lines = self::errorLog(function () use ($config): void {
+            foreach ($config + ['debug' => true] as $key => $value) {
+                $this->app['config']->set('mothtrap.' . $key, $value);
+            }
+            $this->app->offsetUnset(TransportInterface::class);
+            $manager = new MothtrapManager(ClientFactory::make($this->app));
+            $this->app->instance(MothtrapManager::class, $manager);
+            $this->app->instance(Client::class, $manager->client());
+
+            // One line for the exception, and Laravel also logs it.
+            report(new RuntimeException('private'));
+            Log::warning('private');
+            Log::info('below the level of the channel');
+        });
+        $drops = preg_grep('/did not go out/', $lines);
+
+        self::assertIsArray($drops);
+        self::assertCount(2, $drops);
+        foreach ($drops as $line) {
+            self::assertStringContainsString($cause, $line);
+        }
+        self::assertStringNotContainsString('private', implode("\n", $drops));
+    }
+
+    /**
+     * @param  \Closure(): void  $run
+     * @return list<string>
+     */
+    private static function errorLog(\Closure $run): array
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'mothtrap');
+        $old = (string) ini_set('error_log', $file);
+        try {
+            $run();
+        } finally {
+            ini_set('error_log', $old);
+            $log = (string) file_get_contents($file);
+            unlink($file);
+        }
+
+        return explode("\n", trim($log));
+    }
+
+    public function test_null_keeps_the_sdk_off_when_the_environment_has_the_values(): void
+    {
+        putenv('MOTHTRAP_URL=https://errors.example.com');
+        putenv('MOTHTRAP_KEY=mts_0123456789abcdef0123456789abcdef');
+        putenv('MOTHTRAP_DEBUG=true');
+        try {
+            foreach ([['url' => null, 'key' => null, 'debug' => null], ['url' => '', 'key' => ''], []] as $config) {
+                $options = new Options(ClientFactory::options($this->app, $config));
+                self::assertSame([null, null, false], [$options->url, $options->key, $options->debug]);
+            }
+        } finally {
+            putenv('MOTHTRAP_URL');
+            putenv('MOTHTRAP_KEY');
+            putenv('MOTHTRAP_DEBUG');
+        }
+    }
+
+    #[DefineEnvironment('rules')]
     public function test_the_request_of_the_app_can_be_another_object(): void
     {
-        $this->client()->resolveTransactionUsing(static fn(): string => 'x');
-        $this->app->instance('request', Request::create('/x'));
-        Log::error('no route');
+        foreach (['/up', '/orders'] as $path) {
+            // Octane binds a new request, and the event RouteMatched can come later.
+            $request = Request::create($path);
+            $route = Route::getRoutes()->match($request);
+            $request->setRouteResolver(static fn(): \Illuminate\Routing\Route => $route);
+            $this->app->instance('request', $request);
+            Log::error($path);
+        }
+        $event = $this->onlyEvent();
+        self::assertSame(['GET /orders', '/orders'], [$event['transaction'], $event['message']['formatted']]);
 
-        self::assertArrayNotHasKey('transaction', $this->onlyEvent());
+        // With no route, the transaction of the scope counts.
+        $this->transport->batches = [];
+        $this->app->instance('request', Request::create('/x'));
+        Mothtrap::configureScope(static fn(Scope $scope): Scope => $scope->setTransaction('GET /up'));
+        Log::error('no route');
+        self::assertSame([], $this->sentEvents());
     }
 }
 

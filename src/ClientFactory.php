@@ -31,7 +31,7 @@ final class ClientFactory
 
     /** The options that options() reads one by one. */
     private const OWN_OPTIONS = [
-        ...self::NO_EFFECT, 'enabled', 'environment', 'release', 'server_name', 'before_send', 'before_breadcrumb',
+        ...self::NO_EFFECT, 'url', 'key', 'debug', 'enabled', 'environment', 'release', 'server_name', 'before_send', 'before_breadcrumb',
         'logger', 'http_client', 'state_store', 'transport',
     ];
 
@@ -56,7 +56,10 @@ final class ClientFactory
             $problem = $error instanceof InvalidArgumentException ? 'The configuration in config/mothtrap.php is not valid' : 'The SDK failed to start';
             self::setupLogger($app)->setup($problem . ', so the SDK is off: ' . $error->getMessage());
 
-            return new Client(new Options(['enabled' => false, 'release' => null]));
+            return (new Client(new Options(['enabled' => false, 'release' => null, 'debug' => $config['debug'] ?? false])))
+                ->setOffCause($error instanceof InvalidArgumentException
+                    ? 'the configuration in config/mothtrap.php is not valid. Another line has the error'
+                    : 'the SDK failed to start. Another line has the error');
         }
     }
 
@@ -94,12 +97,17 @@ final class ClientFactory
             $release = $release();
         }
         // An option with no value keeps the default of the core. So a new option
-        // also works with an old config cache.
+        // also works with an old config cache. The core reads the environment
+        // for some options that are absent, so $options gives them always: an
+        // app can turn the SDK off with null.
         $options = array_filter(
             array_intersect_key($config, array_flip(array_diff(Options::NAMES, self::OWN_OPTIONS))),
             static fn(mixed $value): bool => $value !== null,
         );
         $options = [
+            'url' => $config['url'] ?? null,
+            'key' => $config['key'] ?? null,
+            'debug' => $config['debug'] ?? false,
             'enabled' => self::isTurnedOn($config),
             'environment' => $config['environment'] ?? 'production',
             'release' => is_string($release) && $release !== '' ? $release : null,
@@ -137,6 +145,8 @@ final class ClientFactory
     /**
      * The keys of the config that change nothing, for example a key with a
      * typing error.
+     *
+     * @internal
      *
      * @param  array<mixed>  $config
      * @return list<string>

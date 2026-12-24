@@ -17,6 +17,7 @@ use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\Integrations\SqlText;
 use Mothtrap\Laravel\Logging\ExceptionText;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
+use Mothtrap\Scope;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -105,6 +106,63 @@ final class AppContextTest extends TestCase
         self::assertSame(['order_id' => 7], $event['extra']['exception_context']);
         self::assertSame('warning', $event['level']);
         self::assertTrue($event['exceptions'][0]['mechanism']['handled']);
+    }
+
+    /**
+     * About 2.4 MB of JSON, inside all the limits of the serializer.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private static function twoMegabytes(): array
+    {
+        $rows = [];
+        for ($i = 0; $i < 80; $i++) {
+            for ($j = 0; $j < 30; $j++) {
+                $rows['r' . $i]['c' . $j] = str_repeat('x', 1000);
+            }
+        }
+
+        return $rows;
+    }
+
+    public function test_a_large_context_costs_no_event_and_no_data_of_the_app(): void
+    {
+        Context::add('documents', self::twoMegabytes());
+        Mothtrap::configureScope(static fn(Scope $scope): Scope => $scope->setExtra('order', ['id' => 42])->setUser(['id' => 7, 'history' => self::twoMegabytes()]));
+        report(self::error(['rows' => self::twoMegabytes()]));
+        $event = $this->onlyEvent();
+
+        self::assertSame(['id' => 42], $event['extra']['order']);
+        self::assertStringContainsString('too large', $event['extra']['exception_context']);
+        self::assertStringContainsString('too large', $event['contexts']['laravel']['_mothtrap']);
+        self::assertStringContainsString('too large', $event['user']['data']['history']);
+        self::assertArrayHasKey('framework', $event['contexts']);
+        self::assertNotEmpty($event['exceptions'][0]['frames'][0]['context']);
+    }
+
+    public function test_a_small_exception_context_stays_next_to_a_large_context(): void
+    {
+        Context::add('documents', self::twoMegabytes());
+        Mothtrap::configureScope(static fn(Scope $scope): Scope => $scope->setContext('laravel', ['own' => 1]));
+        report(self::error(['order_id' => 7]));
+        $event = $this->onlyEvent();
+
+        self::assertSame(['order_id' => 7], $event['extra']['exception_context']);
+        self::assertSame(1, $event['contexts']['laravel']['own']);
+        self::assertStringContainsString('too large', $event['contexts']['laravel']['documents']);
+    }
+
+    public function test_the_exception_context_takes_no_place_from_the_data_of_the_app(): void
+    {
+        $error = self::error(['rows' => array_fill(0, 100, array_fill(0, 30, 'row'))]);
+        Mothtrap::configureScope(static fn(Scope $scope): Scope => $scope->setExtra('customer', ['id' => 'c-17']));
+        Log::error('Import failed', ['exception' => $error, 'order' => ['id' => 991]]);
+        $extra = $this->onlyEvent()['extra'];
+
+        self::assertSame(['id' => 991], $extra['order']);
+        self::assertSame(['id' => 'c-17'], $extra['customer']);
+        self::assertSame('Import failed', $extra['log_message']);
+        self::assertSame('row', $extra['exception_context']['rows'][0][0]);
     }
 
     public function test_a_context_that_throws_or_is_no_array_loses_no_event(): void
@@ -198,7 +256,7 @@ final class AppContextTest extends TestCase
         Log::error('mine', ['exception' => new RuntimeException('x'), 'log_message' => 'of the app']);
         [$event, $same, $own] = $this->sentEvents();
 
-        self::assertSame(['log_message' => 'Import of order 7 failed', 'row' => 7], $event['extra']);
+        self::assertSame(['row' => 7, 'log_message' => 'Import of order 7 failed'], $event['extra']);
         self::assertArrayNotHasKey('extra', $same);
         self::assertSame(['log_message' => 'of the app'], $own['extra']);
     }

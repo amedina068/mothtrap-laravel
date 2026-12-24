@@ -114,7 +114,10 @@ final class EventContext
             $context = $hint === null ? [] : (new AppExceptions($this->app))->context($hint);
             $extra = is_array($event['extra'] ?? null) ? $event['extra'] : [];
             if ($context !== [] && ! isset($extra['exception_context'])) {
-                $event['extra'] = ['exception_context' => $context] + $extra;
+                // The SDK keeps the first values of extra, so the data that the
+                // app gave to the event comes first.
+                $event['extra'] = $extra + ['exception_context' => $context];
+                $this->client->removeFirst(['extra', 'exception_context']);
             }
         } catch (Throwable $error) {
             $this->client->logger()->error('The event has no exception context: ' . $error->getMessage());
@@ -125,8 +128,13 @@ final class EventContext
             $data = $app->bound(Repository::class) ? $app->make(Repository::class)->all() : [];
             if ($data !== []) {
                 $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
-                $contexts['laravel'] = (is_array($contexts['laravel'] ?? null) ? $contexts['laravel'] : []) + $data;
+                $own = is_array($contexts['laravel'] ?? null) ? $contexts['laravel'] : [];
+                $contexts['laravel'] = $own + $data;
                 $event['contexts'] = $contexts;
+                $this->client->removeFirst(...($own === [] ? [['contexts', 'laravel']] : array_map(
+                    static fn(int|string $key): array => ['contexts', 'laravel', (string) $key],
+                    array_keys(array_diff_key($data, $own)),
+                )));
             }
         } catch (Throwable $error) {
             $this->client->logger()->error('The event has no data of the Context facade: ' . $error->getMessage());
