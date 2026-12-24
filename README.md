@@ -6,6 +6,7 @@ Mothtrap (formerly rustybar) is a self-hosted error tracker. This package is the
 
 | SDK | `mothtrap-php` | Protocol | Oldest server | PHP | Laravel |
 |---|---|---|---|---|---|
+| 0.7.x | 0.8.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.6.x | 0.7.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.5.x | 0.6.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
 | 0.4.x | 0.4.x | 1.3 | v0.4.0 for events, v0.6.0 for deploys | 8.2 to 8.5 | 11, 12, 13 |
@@ -512,6 +513,20 @@ Mothtrap::flush();
 $events = $this->app->make(TransportInterface::class)->events();
 $this->assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
 ```
+
+## Upgrade from 0.6
+
+1. Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' => false`. Now it turns the scrubber off, and secrets leave the app. If you do not want this, delete the line.
+2. Install the new version. It also updates `mothtrap/mothtrap-php` to 0.8. It does not update Laravel:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.7" --with-dependencies
+   ```
+
+3. The event now has the result of `context()` of an exception and the visible data of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
+4. If your app adds fields to the user, for example `plan`, the event now has them. Read the rules in [Users and privacy](#users-and-privacy).
+5. Run `php artisan config:cache`, then restart the workers.
+6. Read the PHP error log. The package writes one line for each key of `config/mothtrap.php` that has a wrong value or no effect.
 
 ## Upgrade from 0.5
 

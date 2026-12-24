@@ -26,7 +26,7 @@ Before v0.4.0, Packagist did not have `mothtrap/mothtrap-php`. Composer got it f
 - The tags are `vX.Y.Z`, for example `v0.1.0`. A pre-release has a suffix, for example `v0.2.0-beta.1`.
 - `1.0.0` comes after two owner apps ran the SDKs in production for two weeks (`PLAN.md`, section 4).
 - When this package needs a new feature of `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in `composer.json`.
-- `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.6.0`. When this package needs a feature of a newer `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in all four files. Composer does not install a package that needs a dev version from Packagist.
+- `composer.json` and the drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.8.0`. When this package needs a feature of a newer `mothtrap-php`, release `mothtrap-php` first. Then change the constraint in all four files. Composer does not install a package that needs a dev version from Packagist.
 
 ## Make a release
 
