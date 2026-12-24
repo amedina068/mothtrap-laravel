@@ -4,6 +4,8 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 A Mothtrap server that is down or slow does not stop the app, a queue worker or a deploy. The package uses `mothtrap/mothtrap-php` 0.6, which obeys the outage rules of the protocol tag `protocol-v1.3.2`. The README section "When Mothtrap is down" describes them, and "Upgrade from 0.4" gives the steps. This release has breaking changes. It speaks protocol 1.3, as 0.4.0.
 
 ### Breaking changes
