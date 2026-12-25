@@ -4,6 +4,23 @@ The [changelog](../CHANGELOG.md) has all the changes of each version. If you ski
 
 After each upgrade, run `php artisan config:cache`. Then restart the workers with `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
 
+## From 0.7 to 0.8
+
+CAUTION: Look at `resolveUserUsing()` and at each `setUser()` before you update. The package now sends each field that they give, also the email, the names, the phone number and the IP address. Version 0.7 removed these fields or replaced them with `[Filtered]`, unless an option was on.
+
+1. Remove the fields that must not leave the app from the callback of `resolveUserUsing()` and from the calls of `setUser()`.
+2. Install the new version:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.8" --with-dependencies
+   ```
+
+3. If your callback returns only attributes of the user, you can replace it with the key `user` of the log channel. Read [Identify the user](../README.md#identify-the-user).
+4. If you use `send_user_email` or `send_user_name` with a callback, you can remove them. They have no effect on the fields that your app gives.
+5. Look for log lines with a model, for example `Log::error('Failed', ['user' => $user])`. The event now has only the class name and the key. If you need an attribute, log this attribute.
+6. If a deploy script needs an error when `MOTHTRAP_KEY` is empty, do this check in the script. `mothtrap:deploy` now exits with code 0.
+7. Run `php artisan mothtrap:test`. It shows the user fields that the events have.
+
 ## From 0.6 to 0.7
 
 CAUTION: Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' => false`. Version 0.7 turns the scrubber off, and secrets leave the app. If you do not want this, delete the line.
@@ -15,7 +32,7 @@ CAUTION: Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' 
    ```
 
 2. The event now has the result of `context()` of an exception and the visible data of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
-3. If your app adds fields to the user, for example `plan`, the event now has them. Read [Users and privacy](../README.md#users-and-privacy).
+3. If your app adds fields to the user, for example `plan`, the event now has them. Read [Users and privacy](../README.md#identify-the-user).
 4. Read the PHP error log. The package writes one line for each key of `config/mothtrap.php` that has a wrong value or no effect.
 
 ## From 0.5 to 0.6

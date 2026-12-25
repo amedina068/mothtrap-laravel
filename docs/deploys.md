@@ -55,10 +55,11 @@ Add a step after the deploy step. Use the same release as the app:
 |---|---|---|
 | The server accepts the deploy. | 0 | 0 |
 | The server does not answer, or it refuses the deploy. | 0 | 1 |
-| `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty or not valid, or `MOTHTRAP_ENABLED` is `false`. | 1 | 1 |
+| `MOTHTRAP_ENABLED` is `false`, or `MOTHTRAP_URL` or `MOTHTRAP_KEY` is empty. | 0 | 0 |
+| `MOTHTRAP_URL` or `MOTHTRAP_KEY` is not valid. | 1 | 1 |
 | The key is a browser key (`mtp_` or `rbp_`). | 1 | 1 |
 | A value is not valid, for example `--commit=HEAD` or `--repository=https://github.com/acme/shop`. | 1 | 1 |
 
-In the last three cases, the command sends no request. In each case with an error, it prints the cause.
+In the last four cases, the command sends no request. In each case with an error, it prints the cause.
 
 The command waits 2 seconds at most, sends the deploy one time, and ignores an outage pause. To send a deploy again, run the same command.

@@ -4,6 +4,32 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- **Look at `resolveUserUsing()` and at each `setUser()` before you update.** Your app now decides which user fields go out. The package sends each field that you give, for example the email, the username and the phone number. Before, the email, the names and the IP address disappeared with no notice, unless an option was on. A phone number, an address and a birth date became `[Filtered]`.
+- `send_user_email` and `send_user_name` act only when your app chooses no user fields. `send_user_ip` adds the IP address of the request, but it does not replace an `ip_address` that your app gives.
+- If the callback of `resolveUserUsing()` returns `null`, the event has no user, and also no IP address. If the callback throws or returns a wrong type, the event has only the id. Before, the event had no user.
+- The id of the user is always a string.
+- An Eloquent model in a log line, in the `context()` of an exception, in the `Context` facade or in the breadcrumb of a log line gives only its class name and its key. Before, it gave its attributes, for example the name of a person.
+- `mothtrap:deploy` exits with code 0 and prints one line when `MOTHTRAP_ENABLED` is `false`, or when the URL or the key is empty. Before, it exited with code 1, and a deploy script stopped.
+- The package requires `mothtrap/mothtrap-php` `^0.9.0`. Its CHANGELOG has the other changes.
+
+### Added
+
+- The key `user` of the `mothtrap` channel in `config/logging.php`, for example `'user' => ['id', 'username']`. The list chooses the user fields of all the events, with no code. The same key is in `config/mothtrap.php`. The README section "Identify the user" describes it.
+- `Mothtrap::setUser()` in the facade. An object, for example a model, gives only its id.
+- `Mothtrap::currentUser()` returns the user fields of the events, for example to give them to the browser SDK.
+- `mothtrap:test` prints the user fields that the events have, and the names in the list that the user model does not have.
+
+### Fixed
+
+- `mothtrap:test` works directly after you make a key. The server knows a new key only after some seconds, so the command tries again for 8 seconds.
+- The user that a queue job logs in is no longer in the events of the next job of the worker. Before, this occurred when a job called `Auth::login()` or `Auth::setUser()`.
+- The user, the tags and the breadcrumbs of a closure in the schedule are no longer in the events of the next task of the same `schedule:run`.
+- `Mothtrap::reset()` also forgets the logged-in user. So an event of a daemon does not have the user of an earlier message.
+
 ## [0.7.0] - 2026-12-24
 
 ### Changed
