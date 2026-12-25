@@ -158,6 +158,9 @@ final class AuthUser
     {
         $this->endUser($this->before);
         $this->before = array_pop($this->outer);
+        // A worker in this work can leave the user of its last search.
+        $this->next = [];
+        $this->isSearch = false;
         // The work around it continues, and it can have another user.
         $this->hasOtherUser = $this->outer !== [];
     }

@@ -319,6 +319,16 @@ final class AuthUserTest extends TestCase
             }
             app(\Illuminate\Contracts\Console\Kernel::class)->call('schedule:run');
         }, [2, null, 2, null]];
+        yield 'the task, after a task that runs a worker | the task ends' => [static function () use ($log, $same): void {
+            $worker = static function () use ($same): void {
+                $same();
+                app(\Illuminate\Contracts\Console\Kernel::class)->call('queue:work', ['--stop-when-empty' => true, '--memory' => 1024, '--sleep' => 0]);
+            };
+            foreach ([$worker, $same, $log] as $index => $task) {
+                app(Schedule::class)->call($task)->name("task {$index}")->everyMinute();
+            }
+            app(\Illuminate\Contracts\Console\Kernel::class)->call('schedule:run');
+        }, [2, 2, null]];
     }
 
     /**
