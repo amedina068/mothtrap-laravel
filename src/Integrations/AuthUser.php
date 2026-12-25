@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Integrations;
 
+use Illuminate\Auth\Events\Authenticated;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Throwable;
 use WeakReference;
 
@@ -24,11 +26,42 @@ final class AuthUser
 {
     private ?Container $app = null;
 
-    /** @var WeakReference<Authenticatable>|null */
+    /**
+     * The user that was there before the work that runs. It stays after the end
+     * of this work, for example a user that the app sets when the worker starts.
+     *
+     * @var WeakReference<Authenticatable>|null
+     */
     private ?WeakReference $before = null;
 
-    /** @var WeakReference<Authenticatable>|null */
+    /**
+     * The user of the first call of reset() in this work.
+     *
+     * @var WeakReference<Authenticatable>|null
+     */
+    private ?WeakReference $atReset = null;
+
+    private bool $hasReset = false;
+
+    /**
+     * The guard keeps the user after the work of this user ends. No event has
+     * this user until the app logs it in again.
+     *
+     * @var WeakReference<Authenticatable>|null
+     */
     private ?WeakReference $ended = null;
+
+    /**
+     * The user before the next job, or null when no job comes next.
+     *
+     * @var array{user: WeakReference<Authenticatable>|null, isSearch: bool}|null
+     */
+    private ?array $next = null;
+
+    private bool $isListening = false;
+
+    /** @var list<array{WeakReference<Authenticatable>|null, WeakReference<Authenticatable>|null, bool}> The state of the work around the work that runs. */
+    private array $outer = [];
 
     public function connect(Container $app): void
     {
@@ -71,23 +104,59 @@ final class AuthUser
     }
 
     /**
+     * Remembers the user before the next job. When the job starts, Laravel
+     * restores its Context, and a callback of the app can then log in the user
+     * of the job.
+     *
+     * @param  bool  $isSearch  True when the worker looks for a job. False when Laravel restores a Context, because not each runner looks for a job with an event.
+     */
+    public function beforeJob(bool $isSearch): void
+    {
+        if ($isSearch || $this->next === null || ! $this->next['isSearch']) {
+            $this->next = ['user' => $this->reference(), 'isSearch' => $isSearch];
+        }
+    }
+
+    /**
+     * A sync job is a part of the work that started it.
+     */
+    public function startSyncJob(): void
+    {
+        $this->next = null;
+    }
+
+    /**
      * A job of a worker or a scheduled task starts.
      */
     public function startWork(): void
     {
-        $user = $this->loadedUser();
-        $this->before = $user === null ? null : WeakReference::create($user);
+        $this->outer[] = [$this->before, $this->atReset, $this->hasReset];
+        $this->before = $this->next === null ? $this->reference() : $this->next['user'];
+        $this->next = $this->atReset = null;
+        $this->hasReset = false;
     }
 
     /**
-     * The job or the task ends. A user that was there before it stays, for
-     * example a user that the app sets when the worker starts.
+     * The job or the task ends. A user that was there before it stays.
      */
     public function endWork(): void
     {
-        $user = $this->loadedUser();
-        if ($user !== null && $user !== $this->before?->get()) {
-            $this->ended = WeakReference::create($user);
+        $this->endUser($this->before);
+        [$this->before, $this->atReset, $this->hasReset] = array_pop($this->outer) ?? [null, null, false];
+    }
+
+    /**
+     * The app calls reset() before each message. The user of the first call is
+     * not the user of a message, for example the service user of a daemon. A
+     * web request has one user, and this user is still logged in.
+     */
+    public function reset(): void
+    {
+        if (! $this->hasReset) {
+            $this->atReset = $this->reference();
+            $this->hasReset = true;
+        } elseif (! $this->app instanceof Application || $this->app->runningInConsole()) {
+            $this->endUser($this->atReset);
         }
     }
 
@@ -96,8 +165,51 @@ final class AuthUser
      */
     public function forget(): void
     {
-        $this->before = null;
-        $this->endWork();
+        $this->before = $this->atReset = $this->next = null;
+        $this->hasReset = false;
+        $this->outer = [];
+        $this->endUser(null);
+    }
+
+    /**
+     * @param  WeakReference<Authenticatable>|null  $kept
+     */
+    private function endUser(?WeakReference $kept): void
+    {
+        $user = $this->loadedUser();
+        if ($user !== null && $user !== $kept?->get()) {
+            $this->ended = WeakReference::create($user);
+            $this->listen();
+        }
+    }
+
+    /**
+     * The app can use one user object for more than one job or message. Then
+     * the event of the guard is the only sign that the app logged it in again.
+     */
+    private function listen(): void
+    {
+        if ($this->isListening || $this->app === null) {
+            return;
+        }
+        $this->isListening = true;
+        $this->app->make('events')->listen(Authenticated::class, function (Authenticated $event): void {
+            if ($event->user === $this->ended?->get()) {
+                $this->ended = null;
+            }
+        });
+    }
+
+    /**
+     * The user of this moment. Null with no user, and for a user that ended.
+     *
+     * @return WeakReference<Authenticatable>|null
+     */
+    private function reference(): ?WeakReference
+    {
+        $user = $this->loadedUser();
+
+        return $user === null || $user === $this->ended?->get() ? null : WeakReference::create($user);
     }
 
     /**

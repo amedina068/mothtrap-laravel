@@ -44,6 +44,7 @@ final class EventUser
     {
         $this->app = $app;
         $this->auth->connect($app);
+        $this->attributes->connect($app);
     }
 
     public function auth(): AuthUser
@@ -107,12 +108,31 @@ final class EventUser
             $user = $this->addTo($event)['user'] ?? null;
             $fields = is_array($user) ? (new UserFields($this->scrubber()))->read($user)[0] : [];
 
-            return $fields === [] ? null : $fields;
+            return $fields === [] ? null : self::validText($fields);
         } catch (Throwable $error) {
             $this->client->logger()->error('Mothtrap::currentUser() has no user: ' . $error->getMessage());
 
             return null;
         }
+    }
+
+    /**
+     * The transport replaces invalid UTF-8 when it sends. In a page, json_encode()
+     * gives no text for it, and the script of the page then has an error.
+     *
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private static function validText(array $fields): array
+    {
+        if (json_encode($fields) !== false) {
+            return $fields;
+        }
+        $flags = JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
+        /** @var array<string, mixed> $valid */
+        $valid = json_decode((string) json_encode($fields, $flags), true) ?? [];
+
+        return $valid;
     }
 
     /**
@@ -197,7 +217,7 @@ final class EventUser
     {
         $id = $user->getAuthIdentifier();
 
-        return is_int($id) ? $id : (is_scalar($id) ? (string) $id : null);
+        return is_int($id) ? $id : UserFields::text($id);
     }
 
     private function scrubber(): Scrubber

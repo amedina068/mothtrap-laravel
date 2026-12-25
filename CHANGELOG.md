@@ -28,7 +28,9 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 - `mothtrap:test` works directly after you make a key. The server knows a new key only after some seconds, so the command tries again for 8 seconds.
 - The user that a queue job logs in is no longer in the events of the next job of the worker. Before, this occurred when a job called `Auth::login()` or `Auth::setUser()`.
 - The user, the tags and the breadcrumbs of a closure in the schedule are no longer in the events of the next task of the same `schedule:run`.
-- `Mothtrap::reset()` also forgets the logged-in user. So an event of a daemon does not have the user of an earlier message.
+- `Mothtrap::reset()` also forgets the user that a message of a daemon logged in. The next event with this user comes after the app logs the user in again.
+- The user that is logged in at the first `Mothtrap::reset()` stays, for example the service user of a daemon. In a web request, `reset()` keeps the logged-in user.
+- The user that `Context::hydrated()` logs in for a queue job is no longer in the events of the next job.
 
 ## [0.7.0] - 2026-12-24
 

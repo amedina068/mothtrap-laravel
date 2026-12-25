@@ -81,6 +81,11 @@ final class OctaneTest extends TestCase
             app('auth')->guard()->setUser(new GenericUser(['id' => 42]));
             throw new RuntimeException('with a user');
         });
+        Route::get('/same-user', static function (): never {
+            static $user;
+            app('auth')->guard()->setUser($user ??= new GenericUser(['id' => 44]));
+            throw new RuntimeException('with the same user object');
+        });
         Route::get('/set-user', static function (): never {
             Mothtrap::setUser(['id' => 7, 'email' => 'eva@example.com', 'phone' => '55 1234']);
             throw new RuntimeException('with a user of the app');
@@ -294,6 +299,14 @@ final class OctaneTest extends TestCase
         self::assertSame('GET /user', $first['transaction']);
         self::assertArrayNotHasKey('user', $second);
         self::assertSame('GET /boom', $second['transaction']);
+    }
+
+    public function test_one_user_object_can_be_in_more_than_one_request(): void
+    {
+        $same = Request::create('/same-user');
+        $this->worker($same, Request::create('/boom'), $same, Request::create('/boom'))->run();
+
+        self::assertSame([['id' => '44'], null, ['id' => '44'], null], array_map(static fn(array $event): ?array => $event['user'] ?? null, $this->probe->events()));
     }
 
     public function test_the_user_that_the_app_gives_does_not_go_into_the_next_request(): void

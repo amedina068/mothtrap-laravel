@@ -63,13 +63,14 @@ final class MothtrapManager
 
     /**
      * Goes back to the base scope with no data. A daemon calls it at the start
-     * of each message, so an event has no data of the message before it.
+     * of each message, so an event has no data of the message before it. The
+     * user that is logged in at the first call stays.
      */
     public function reset(): void
     {
         $this->client->reset();
         $this->failures->forget();
-        $this->user->auth()->forget();
+        $this->user->auth()->reset();
     }
 
     /**

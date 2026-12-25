@@ -8,8 +8,10 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Job;
+use Illuminate\Log\Context\Events\ContextHydrated;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobPopping;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
@@ -54,10 +56,15 @@ final class QueueIntegration
     public function register(Dispatcher $events): void
     {
         $this->client->addIntegration('queue');
+        // Laravel fires both before JobProcessing comes here.
+        foreach ([JobPopping::class => true, ContextHydrated::class => false] as $name => $isSearch) {
+            $events->listen($name, $this->gate->listener(function () use ($isSearch): void {
+                $this->endThrownJobs();
+                $this->authUser->beforeJob($isSearch);
+            }));
+        }
         $events->listen(JobProcessing::class, $this->gate->listener(function (JobProcessing $event): void {
-            while ($this->jobs !== [] && $this->jobs[count($this->jobs) - 1]['thrown'] !== null) {
-                $this->endJob();
-            }
+            $this->endThrownJobs();
             // A worker job is not a part of the work before it. A worker does
             // not fire the Looping event in each case.
             if (! $event->job instanceof SyncJob) {
@@ -108,6 +115,16 @@ final class QueueIntegration
         }));
     }
 
+    /**
+     * Ends the last job when it threw. See the comment of this class.
+     */
+    private function endThrownJobs(): void
+    {
+        while ($this->jobs !== [] && $this->jobs[count($this->jobs) - 1]['thrown'] !== null) {
+            $this->endJob();
+        }
+    }
+
     public function endAllJobs(): void
     {
         while ($this->jobs !== []) {
@@ -132,7 +149,9 @@ final class QueueIntegration
     {
         $this->gate->close();
         $scope = $this->client->pushScope();
-        if (! $job instanceof SyncJob) {
+        if ($job instanceof SyncJob) {
+            $this->authUser->startSyncJob();
+        } else {
             $this->authUser->startWork();
         }
         $this->jobs[] = ['job' => $job, 'scope' => $scope, 'thrown' => null, 'failure' => null];

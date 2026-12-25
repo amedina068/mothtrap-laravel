@@ -11,17 +11,22 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Stringable;
 use Mothtrap\Laravel\Facades\Mothtrap;
+use Mothtrap\Laravel\Tests\Fixtures\CountCast;
 use Mothtrap\Laravel\Tests\Fixtures\Customer;
 use Mothtrap\Laravel\Tests\Fixtures\LogLines;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
+use Mothtrap\Level;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use stdClass;
 
 /**
  * The key "user" of the log channel and of config/mothtrap.php.
@@ -159,6 +164,80 @@ final class UserListTest extends TestCase
         $user = auth()->user();
         self::assertInstanceOf(Customer::class, $user);
         self::assertSame([2, 'Leo'], [$user->order_count, $user->boss_name]);
+    }
+
+    protected function otherConnection($app): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'mothtrap');
+        self::assertIsString($file);
+        $app['config']->set('database.connections.other', ['driver' => 'sqlite', 'database' => $file]);
+        $this->beforeApplicationDestroyed(static fn(): bool => unlink($file));
+    }
+
+    /**
+     * The table exists, so the attribute has a value when the query runs.
+     */
+    #[DefineEnvironment('otherConnection')]
+    public function test_a_new_connection_makes_no_query(): void
+    {
+        $make = static fn() => Schema::connection('other')->create('members', static fn(Blueprint $table) => $table->id());
+        $make();
+        $customer = Customer::query()->findOrFail(42);
+        self::assertSame(0, $customer->getAttribute('other_count'));
+
+        for ($n = 0; $n < 2; $n++) {
+            DB::purge('other');
+            self::assertSame(['id' => '42', 'username' => 'ana1'], $this->userWith(['logging.channels.mothtrap.user' => ['other_count', 'username' => 'nickname']], $customer));
+        }
+        // The guard does nothing while the app runs.
+        self::assertSame(0, $customer->getAttribute('other_count'));
+        DB::purge('other');
+        self::assertSame(0, $customer->getAttribute('other_count'));
+    }
+
+    public function test_a_cast_makes_no_query(): void
+    {
+        $customer = Customer::query()->findOrFail(42)->mergeCasts(['plan' => CountCast::class]);
+        self::assertSame(2, $customer->getAttribute('plan'));
+
+        self::assertSame(['id' => '42', 'username' => 'ana1'], $this->userWith(['logging.channels.mothtrap.user' => ['plan', 'username' => 'nickname']], $customer));
+    }
+
+    public function test_an_event_in_an_accessor_does_not_open_the_guard(): void
+    {
+        config(['logging.channels.mothtrap.user' => ['noisy_count']]);
+        auth()->setUser(Customer::query()->findOrFail(42));
+        $this->queries = [];
+
+        self::assertSame(['id' => '42'], Mothtrap::currentUser());
+        self::assertSame([], $this->queries);
+        self::assertSame(['id' => '42'], $this->onlyEvent()['user']);
+    }
+
+    /**
+     * An id can be a value object of the app, or an enum.
+     */
+    public function test_an_object_as_the_id_gives_its_text(): void
+    {
+        foreach ([[new Stringable('u-1'), ['id' => 'u-1', 'name' => 'Ana']], [new Stringable('u-2'), ['id' => 'u-2', 'name' => 'Ana']], [Level::Error, ['id' => 'error', 'name' => 'Ana']], [new stdClass(), ['name' => 'Ana']]] as [$id, $expected]) {
+            $user = new GenericUser(['id' => $id, 'name' => 'Ana']);
+            self::assertSame($expected, $this->userWith(['logging.channels.mothtrap.user' => ['name']], $user));
+        }
+        config(['logging.channels.mothtrap.user' => null]);
+        self::assertSame(['id' => 'u-1'], $this->userWith([], new GenericUser(['id' => new Stringable('u-1'), 'name' => 'Ana'])));
+    }
+
+    /**
+     * With invalid UTF-8, @json() prints nothing, and the script has an error.
+     */
+    public function test_current_user_is_valid_in_a_page(): void
+    {
+        auth()->setUser(new GenericUser(['id' => 42, 'name' => "Jos\xE9", 'city' => ["M\xE9xico" => "M\xE9rida", 'size' => 1.0]]));
+        config(['logging.channels.mothtrap.user' => ['name', 'city']]);
+        $html = Blade::render('<script>window.mothtrapUser = @json(Mothtrap::currentUser());</script>');
+
+        self::assertSame('<script>window.mothtrapUser = {"id":"42","name":"Jos\\ufffd","data":{"city":{"M\\ufffdxico":"M\\ufffdrida","size":1}}};</script>', $html);
+        self::assertSame(1.0, Mothtrap::currentUser()['data']['city']['size'] ?? null);
     }
 
     public function test_an_accessor_can_read_a_relation_that_the_app_loaded(): void

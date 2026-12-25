@@ -329,6 +329,8 @@ final class UserTest extends TestCase
 
     public function test_reset_forgets_the_logged_in_user_of_a_daemon(): void
     {
+        // The daemon calls reset() before each message.
+        Mothtrap::reset();
         auth()->setUser($this->user());
         Mothtrap::captureMessage('first');
         Mothtrap::reset();

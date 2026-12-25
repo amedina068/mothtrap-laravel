@@ -34,6 +34,7 @@ final class OctaneIntegration
             $events->listen(self::EVENTS . $name, $this->gate->listener(function () use ($name): void {
                 $this->end();
                 $this->manager->reset();
+                $this->manager->eventUser()->auth()->forget();
                 $this->inTask = $name === 'TaskReceived';
                 $this->gate->close();
             }));

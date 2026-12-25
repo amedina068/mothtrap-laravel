@@ -86,7 +86,7 @@ Your app decides. Each field in the list goes out, and no other option is necess
 - The first `mothtrap` channel with the key `user` gives the list. A `stack` channel has no list of its own. With no such channel, the key `user` in `config/mothtrap.php` applies.
 - The id always goes out. An empty list sends only the id.
 - Passwords, tokens and other credentials become `[Filtered]`.
-- The package makes no query for an event. A relation, a column that your query did not load, or an accessor that makes a query gives no field.
+- The package makes no query for an event. A relation, a column that your query did not load, or an accessor or a cast that makes a query gives no field.
 
 To see the names that your user model does not have, run `php artisan mothtrap:test`.
 
@@ -214,6 +214,8 @@ while ($message = $consumer->next()) {
     Mothtrap::flush();
 }
 ```
+
+`reset()` removes the data of `setUser()`, the tags and the breadcrumbs. It also forgets the user that the last message logged in. The user that is logged in at the first `reset()` stays, for example a service user. So call `reset()` also before the first message.
 
 Without `reset()`, an event can have the data of an earlier message. Without `flush()`, the events wait in the buffer. A `SIGTERM` with no handler loses the events in the buffer. Handle the signal with `$this->trap()` and end the loop.
 

@@ -7,6 +7,8 @@ namespace Mothtrap\Laravel\Tests\Fixtures;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -41,6 +43,24 @@ final class Customer extends User
 
     public function getOrderCountAttribute(): int
     {
+        return Member::query()->count();
+    }
+
+    /**
+     * The app did not open this connection before.
+     */
+    public function getOtherCountAttribute(): int
+    {
+        return DB::connection('other')->table('members')->count();
+    }
+
+    /**
+     * The log line makes an event, and the event reads the user again.
+     */
+    public function getNoisyCountAttribute(): int
+    {
+        Log::warning('in the accessor');
+
         return Member::query()->count();
     }
 
