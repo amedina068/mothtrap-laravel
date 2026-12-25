@@ -47,6 +47,7 @@ final class QueueIntegration
         private readonly Client $client,
         private readonly SendGate $gate,
         private readonly FailureScopes $failures,
+        private readonly AuthUser $authUser,
         private readonly bool $breadcrumbs = true,
     ) {}
 
@@ -131,6 +132,9 @@ final class QueueIntegration
     {
         $this->gate->close();
         $scope = $this->client->pushScope();
+        if (! $job instanceof SyncJob) {
+            $this->authUser->startWork();
+        }
         $this->jobs[] = ['job' => $job, 'scope' => $scope, 'thrown' => null, 'failure' => null];
         $name = (string) $job->resolveName();
         $context = [
@@ -170,6 +174,9 @@ final class QueueIntegration
             $open = $this->client->getScope() === $job['scope'];
             $this->client->popScope();
             $sync = $job['job'] instanceof SyncJob;
+            if (! $sync) {
+                $this->authUser->endWork();
+            }
             if ($open && $sync && $job['thrown'] !== null) {
                 $this->failures->keep($job['thrown'], $job['scope']);
                 foreach ($job['scope']->getBreadcrumbs() as $breadcrumb) {

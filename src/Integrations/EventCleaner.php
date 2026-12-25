@@ -6,6 +6,7 @@ namespace Mothtrap\Laravel\Integrations;
 
 use Illuminate\Database\QueryException;
 use Mothtrap\Laravel\Logging\ExceptionText;
+use Mothtrap\ModelKeys;
 use Mothtrap\Scrubber;
 use Mothtrap\Serializer;
 
@@ -33,8 +34,9 @@ final class EventCleaner
 
     /**
      * @param  Scrubber|null  $scrubber  Reads a long text before the cut.
+     * @param  Scrubber|null  $userScrubber  Does the same for the user. It keeps an email address.
      */
-    public function __construct(private readonly ?Scrubber $scrubber = null) {}
+    public function __construct(private readonly ?Scrubber $scrubber = null, private readonly ?Scrubber $userScrubber = null) {}
 
     /**
      * @param  array<mixed>  $event
@@ -61,7 +63,7 @@ final class EventCleaner
         }
         // The core moves an unknown field of the user to user.data.
         if (is_array($event['user'] ?? null)) {
-            $event['user'] = array_map(fn(mixed $value): mixed => $this->data($value, self::DATA_DEPTH), $event['user']);
+            $event['user'] = array_map(fn(mixed $value): mixed => $this->data($value, self::DATA_DEPTH, $this->userScrubber), ModelKeys::in($event['user']));
         }
         if (is_array($event['breadcrumbs'] ?? null)) {
             $event['breadcrumbs'] = array_map(fn(mixed $crumb): mixed => is_array($crumb) ? $this->parts($crumb) : $crumb, $event['breadcrumbs']);
@@ -124,14 +126,14 @@ final class EventCleaner
      * Returns the same value when it has no object and no text to clean. The
      * core then applies its limits.
      */
-    private function data(mixed $value, int $depth): mixed
+    private function data(mixed $value, int $depth, ?Scrubber $scrubber = null): mixed
     {
         $nodes = Serializer::MAX_NODES;
         if (self::isClean($value, $depth, $nodes)) {
             return $value;
         }
 
-        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS, scrubber: $this->scrubber))->serialize($value));
+        return $this->deep((new Serializer($depth, maxKeys: self::COPY_KEYS, scrubber: $scrubber ?? $this->scrubber))->serialize($value));
     }
 
     private function deep(mixed $value): mixed

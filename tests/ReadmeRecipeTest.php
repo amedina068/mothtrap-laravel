@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Route;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\MothtrapServiceProvider;
@@ -13,8 +14,8 @@ use Orchestra\Testbench\TestCase;
 use RuntimeException;
 
 /**
- * The examples of the README sections "Tests of your app" and "Choose what to
- * report", in an app with no URL and no key.
+ * The examples of the README sections "Identify the user", "Tests of your app"
+ * and "Choose what to report", in an app with no URL and no key.
  */
 final class ReadmeRecipeTest extends TestCase
 {
@@ -32,6 +33,15 @@ final class ReadmeRecipeTest extends TestCase
         Mothtrap::flush();
         $events = $this->app->make(TransportInterface::class)->events();
         self::assertSame('RuntimeException', $events[0]['exceptions'][0]['type']);
+    }
+
+    public function test_the_example_of_the_log_channel_chooses_the_user_fields(): void
+    {
+        self::assertSame(1, preg_match("/^```php\n('mothtrap' => \\[\n(?:    .*\n)*    'user' => .*\n\\],)\n```/m", (string) file_get_contents(dirname(__DIR__) . '/README.md'), $match));
+        config(['logging.channels' => eval('return [' . $match[1] . '];')]);
+        auth()->setUser(new GenericUser(['id' => 42, 'username' => 'ana1', 'email' => 'ana@example.com']));
+
+        self::assertSame(['id' => '42', 'username' => 'ana1'], Mothtrap::currentUser());
     }
 
     /**

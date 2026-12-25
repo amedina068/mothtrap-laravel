@@ -12,13 +12,15 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Mothtrap\Client;
 use Mothtrap\Level;
+use Mothtrap\Scope;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\ExceptionInterface;
 use Throwable;
 
 /**
  * Adds contexts.command and the command name as the transaction, and
- * contexts.schedule to the exception of a scheduled task. The package sends
+ * contexts.schedule to the exception of a scheduled task. Each scheduled task
+ * has its own scope. The package sends
  * when the first command of the process ends, not when a command that another
  * command calls ends.
  *
@@ -29,11 +31,18 @@ final class ConsoleIntegration
 {
     private int $running = 0;
 
+    /** The scope of the scheduled task that runs, or of the last one. */
+    private ?Scope $taskScope = null;
+
+    /** The number of commands that run around the task. */
+    private int $taskDepth = 0;
+
     public function __construct(
         private readonly Application $app,
         private readonly Client $client,
         private readonly SendGate $gate,
         private readonly FailureScopes $failures,
+        private readonly AuthUser $authUser,
         private readonly bool $breadcrumbs = true,
     ) {}
 
@@ -77,6 +86,9 @@ final class ConsoleIntegration
 
         $events->listen(CommandFinished::class, $this->gate->listener(function (CommandFinished $event): void {
             $this->running = max(0, $this->running - 1);
+            if ($this->running < $this->taskDepth) {
+                $this->endTask();
+            }
             if ($event->command === '') {
                 return;
             }
@@ -98,6 +110,7 @@ final class ConsoleIntegration
 
         $events->listen(ScheduledTaskStarting::class, $this->gate->listener(function (): void {
             $this->failures->forget();
+            $this->startTask();
         }));
 
         // Laravel gives the exception to the exception handler right after this
@@ -112,5 +125,39 @@ final class ConsoleIntegration
                 ['command' => $task->command, 'description' => $task->description, 'expression' => $task->expression],
             );
         }));
+    }
+
+    /**
+     * Each task has its own scope, because schedule:run runs its closures in
+     * one process. The scope stays after the end of the task: Laravel reports
+     * the exception of the task after the ScheduledTaskFailed event.
+     */
+    private function startTask(): void
+    {
+        $this->endTask();
+        $breadcrumbs = $this->client->getScope()->getBreadcrumbs();
+        $this->taskScope = $this->client->pushScope();
+        $this->taskDepth = $this->running;
+        foreach ($breadcrumbs as $breadcrumb) {
+            $this->taskScope->addBreadcrumb($breadcrumb);
+        }
+        $this->authUser->startWork();
+    }
+
+    private function endTask(): void
+    {
+        if ($this->taskScope === null) {
+            return;
+        }
+        // After Mothtrap::reset() in the task, the current scope is the base
+        // scope, and it has the data that the task set after the reset.
+        if ($this->client->getScope() === $this->taskScope) {
+            $this->client->popScope();
+        } else {
+            $this->client->getScope()->clear();
+        }
+        $this->taskScope = null;
+        $this->taskDepth = 0;
+        $this->authUser->endWork();
     }
 }

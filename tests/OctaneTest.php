@@ -81,6 +81,14 @@ final class OctaneTest extends TestCase
             app('auth')->guard()->setUser(new GenericUser(['id' => 42]));
             throw new RuntimeException('with a user');
         });
+        Route::get('/set-user', static function (): never {
+            Mothtrap::setUser(['id' => 7, 'email' => 'eva@example.com', 'phone' => '55 1234']);
+            throw new RuntimeException('with a user of the app');
+        });
+        Route::get('/no-user', static function (): never {
+            Mothtrap::setUser(null);
+            throw new RuntimeException('the app removed the user');
+        });
         Route::get('/command', static function (): string {
             Artisan::call('octane:warn');
             Log::warning('after the command');
@@ -282,10 +290,21 @@ final class OctaneTest extends TestCase
         $this->worker(Request::create('/user'), Request::create('/boom'))->run();
 
         [$first, $second] = $this->probe->events();
-        self::assertSame(['id' => 42], $first['user']);
+        self::assertSame(['id' => '42'], $first['user']);
         self::assertSame('GET /user', $first['transaction']);
         self::assertArrayNotHasKey('user', $second);
         self::assertSame('GET /boom', $second['transaction']);
+    }
+
+    public function test_the_user_that_the_app_gives_does_not_go_into_the_next_request(): void
+    {
+        $this->worker(Request::create('/set-user'), Request::create('/boom'), Request::create('/no-user'), Request::create('/user'))->run();
+        [$given, $none, $removed, $found] = $this->probe->events();
+
+        self::assertSame(['id' => '7', 'email' => 'eva@example.com', 'data' => ['phone' => '55 1234']], $given['user']);
+        self::assertArrayNotHasKey('user', $none);
+        self::assertArrayNotHasKey('user', $removed);
+        self::assertSame(['id' => '42'], $found['user']);
     }
 
     public function test_the_events_of_a_task_wait_for_the_next_tick(): void

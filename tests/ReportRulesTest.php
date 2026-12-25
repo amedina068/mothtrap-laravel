@@ -16,6 +16,7 @@ use Mothtrap\Laravel\ClientFactory;
 use Mothtrap\Laravel\Facades\Mothtrap;
 use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Laravel\Tests\Fixtures\CountBreadcrumbs;
+use Mothtrap\Laravel\Tests\Fixtures\LogLines;
 use Mothtrap\Laravel\Tests\Fixtures\ScriptedJob;
 use Mothtrap\Options;
 use Mothtrap\Scope;
@@ -444,16 +445,5 @@ final class ReportRulesTest extends TestCase
         Mothtrap::configureScope(static fn(Scope $scope): Scope => $scope->setTransaction('GET /up'));
         Log::error('no route');
         self::assertSame([], $this->sentEvents());
-    }
-}
-
-final class LogLines
-{
-    /** @var list<string> */
-    public static array $lines = [];
-
-    public function add(string $line): void
-    {
-        self::$lines[] = $line;
     }
 }

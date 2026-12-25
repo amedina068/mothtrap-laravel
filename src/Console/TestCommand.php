@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Sleep;
 use Mothtrap\Client;
 use Mothtrap\Laravel\ClientFactory;
+use Mothtrap\Laravel\Integrations\UserList;
+use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\Level;
 use Mothtrap\Options;
 use Mothtrap\Transport\HttpTransport;
 use Mothtrap\Transport\MemoryStateStore;
 use Mothtrap\Transport\SendResult;
+use Throwable;
 
 /**
  * Sends one test exception and one test message, and prints the answer of
@@ -19,6 +25,9 @@ use Mothtrap\Transport\SendResult;
  */
 final class TestCommand extends Command
 {
+    /** The command tries again for this time when the server does not know the key. */
+    private const NEW_KEY_SECONDS = 8;
+
     protected $signature = 'mothtrap:test';
 
     protected $description = 'Send a test exception and a test message to Mothtrap';
@@ -42,8 +51,69 @@ final class TestCommand extends Command
 
         $exitCode = $this->sendTest($config);
         $this->printStateOfApp();
+        $this->printUserFields();
 
         return $exitCode;
+    }
+
+    /**
+     * Says which user fields the events have, and which names of the list are
+     * wrong. An event has no field for a wrong name, and nothing else says why.
+     */
+    private function printUserFields(): void
+    {
+        if ($this->laravel->make(MothtrapManager::class)->eventUser()->hasResolver()) {
+            $this->line('User fields: the callback of resolveUserUsing() chooses them.');
+
+            return;
+        }
+        $config = $this->laravel->make('config');
+        $list = UserList::from($config);
+        if ($list === null) {
+            $this->line("User fields: the events have the id. To choose more fields, set 'user' => ['id', 'username'] in the mothtrap channel of config/logging.php.");
+
+            return;
+        }
+        $names = [];
+        foreach (['id' => 'id'] + $list->attributes as $field => $attribute) {
+            $names[] = $field === $attribute ? $field : "{$field} (attribute {$attribute})";
+        }
+        $this->line(sprintf('User fields: %s. The list is in %s.', implode(', ', $names), $list->source));
+        if ($list->problem() !== null) {
+            $this->warn($list->problem());
+        }
+        $unknown = $this->unknownAttributes($config, array_diff_assoc($list->attributes, ['id' => 'id']));
+        if ($unknown !== []) {
+            $this->warn(sprintf('The user has no column and no accessor with these names, so the events do not have them: %s.', implode(', ', $unknown)));
+            if (in_array('ip_address', $unknown, true)) {
+                $this->line('For the IP address of the request, set MOTHTRAP_SEND_USER_IP=true.');
+            }
+        }
+    }
+
+    /**
+     * The names that are not in the user table of the default guard. Empty when
+     * the command cannot read the table.
+     *
+     * @param  array<string, string>  $attributes
+     * @return list<string>
+     */
+    private function unknownAttributes(Repository $config, array $attributes): array
+    {
+        try {
+            $guard = $config->get('auth.defaults.guard');
+            $provider = is_string($guard) ? $config->get("auth.guards.{$guard}.provider") : null;
+            $class = is_string($provider) ? $config->get("auth.providers.{$provider}.model") : null;
+            $user = is_string($class) && is_subclass_of($class, Model::class) ? new $class() : null;
+            $columns = $attributes === [] || $user === null ? [] : $user->getConnection()->getSchemaBuilder()->getColumnListing($user->getTable());
+            if ($user === null || $columns === []) {
+                return [];
+            }
+
+            return array_values(array_filter($attributes, static fn(string $name): bool => ! in_array($name, $columns, true) && ! $user->hasAnyGetMutator($name)));
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /**
@@ -53,9 +123,6 @@ final class TestCommand extends Command
     {
         $logged = [];
         $options = ClientFactory::options($this->laravel, $config);
-        // A fresh state: the test sends also in an outage pause of the app,
-        // and also when an earlier refusal turned off the app client.
-        $options['state_store'] = new MemoryStateStore();
         $options['mode'] = 'request';
         $options['sample_rate'] = 1.0;
         $options['before_send'] = null;
@@ -69,16 +136,20 @@ final class TestCommand extends Command
         if ($this->laravel->bound(\Mothtrap\Transport\TransportInterface::class)) {
             $options['transport'] = $this->laravel->make(\Mothtrap\Transport\TransportInterface::class);
         }
-        $client = new Client(new Options($options));
         $url = self::withoutUserInfo(rtrim(is_string($config['url']) ? $config['url'] : '', '/'));
 
         $this->line('Sending to ' . $url . '/api/ingest/v1/batch');
-        $exceptionId = $client->captureException(
-            new TestException('This is a test exception from php artisan mothtrap:test.'),
-            ['type' => 'laravel.test_command', 'handled' => true],
-        );
-        $messageId = $client->captureMessage('This is a test message from php artisan mothtrap:test.', Level::Info);
-        $results = $client->flush();
+        [$client, $exceptionId, $messageId, $results] = self::send($options);
+        // The server knows a new key only after some seconds.
+        $end = hrtime(true) + self::NEW_KEY_SECONDS * 1_000_000_000;
+        for ($attempt = 1; $attempt <= self::NEW_KEY_SECONDS && hrtime(true) < $end && ($results[0]->code ?? null) === 'invalid_key'; $attempt++) {
+            if ($attempt === 1) {
+                $this->line(sprintf('The server does not know the key. A new key can need 5 seconds, so the command tries again for %d seconds.', self::NEW_KEY_SECONDS));
+            }
+            Sleep::for(1)->second();
+            $logged = [];
+            [$client, $exceptionId, $messageId, $results] = self::send($options);
+        }
 
         $result = $results[0] ?? null;
         if (! $result instanceof SendResult) {
@@ -130,6 +201,26 @@ final class TestCommand extends Command
         $this->line(ServerAnswer::fix($result->code, $result->status));
 
         return self::FAILURE;
+    }
+
+    /**
+     * Sends one exception and one message with a new client.
+     *
+     * @param  array<string, mixed>  $options
+     * @return array{Client, string|null, string|null, list<SendResult>} The client, the two event ids and the results.
+     */
+    private static function send(array $options): array
+    {
+        // A fresh state: the test sends also in an outage pause of the app,
+        // and also when an earlier refusal turned off the client.
+        $client = new Client(new Options(['state_store' => new MemoryStateStore()] + $options));
+        $exceptionId = $client->captureException(
+            new TestException('This is a test exception from php artisan mothtrap:test.'),
+            ['type' => 'laravel.test_command', 'handled' => true],
+        );
+        $messageId = $client->captureMessage('This is a test message from php artisan mothtrap:test.', Level::Info);
+
+        return [$client, $exceptionId, $messageId, $client->flush()];
     }
 
     /**
