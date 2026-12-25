@@ -82,6 +82,8 @@ final class MothtrapServiceProvider extends ServiceProvider
         $manager = $this->app->make(MothtrapManager::class);
         $client = $manager->client();
         GlobalMothtrap::setClient($client);
+        // currentUser() also works when the SDK is off.
+        $manager->eventUser()->connect($this->app);
         if (! $client->isEnabled()) {
             return;
         }
@@ -98,12 +100,14 @@ final class MothtrapServiceProvider extends ServiceProvider
         // The event gets the data of the job before EventContext cleans it.
         $failures = $manager->failures();
         $failures->register();
-        $queue = new QueueIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['queue'] ?? true));
-        (new EventContext($this->app, $manager, $gate, (bool) ($config['send_app_context'] ?? true)))->register($events);
+        $authUser = $manager->eventUser()->auth();
+        $queue = new QueueIntegration($this->app, $client, $gate, $failures, $authUser, (bool) ($breadcrumbs['queue'] ?? true));
+        $context = new EventContext($this->app, $manager, $gate, (bool) ($config['send_app_context'] ?? true));
+        $context->register($events);
         $queue->register($events);
-        (new ConsoleIntegration($this->app, $client, $gate, $failures, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
+        (new ConsoleIntegration($this->app, $client, $gate, $failures, $authUser, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
         (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
-        (new OctaneIntegration($manager, $gate, $queue, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
+        (new OctaneIntegration($manager, $gate, $queue, $context, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
 
         $this->app->terminating(static function () use ($gate): void {
             $gate->flush();

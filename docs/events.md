@@ -50,4 +50,6 @@ To always get the full exception, use `report($exception)`.
 
 ## Objects
 
+In a log line, in `context()` of an exception and in the `Context` facade, a model gives only its class name and its key. In `setExtra()` and `setContext()`, a model gives its attributes.
+
 [Event data](https://github.com/amedina068/mothtrap-php/blob/main/docs/event-data.md) of `mothtrap-php` has the result for models, collections, DTOs and other objects.

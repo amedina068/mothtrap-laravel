@@ -8,7 +8,7 @@
         "laravel/framework": "12.*",
         "orchestra/testbench": "10.*",
         "mothtrap/mothtrap-laravel": "0.6.x-dev",
-        "mothtrap/mothtrap-php": "^0.8.0"
+        "mothtrap/mothtrap-php": "^0.9.0"
     },
     "repositories": [
         {

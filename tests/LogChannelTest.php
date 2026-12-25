@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Log;
+use Mothtrap\Laravel\Tests\Fixtures\Member;
 use RuntimeException;
 
 final class LogChannelTest extends TestCase
@@ -19,6 +22,46 @@ final class LogChannelTest extends TestCase
         self::assertSame('Order {order} failed', $event['message']['template']);
         self::assertSame('mothtrap', $event['logger']);
         self::assertSame(['order' => 42, 'tenant' => 'acme'], $event['extra']);
+    }
+
+    /**
+     * The app logs the full model, so it did not choose the attributes.
+     */
+    public function test_a_model_in_a_log_context_gives_its_class_and_its_key(): void
+    {
+        $user = (new Member())->newFromBuilder(['id' => 42, 'name' => 'Ana Ruiz', 'username' => 'ana1', 'email' => 'ana@example.com', 'phone' => '55 1234']);
+        $context = ['user' => $user, 'order' => ['buyer' => $user], 'team' => new Collection([$user]), 'n' => 7];
+        Log::info('Before', $context);
+        Log::error('Login of {user} failed', $context);
+        Context::add('user', $user);
+        report(new class ($user) extends RuntimeException {
+            public function __construct(private readonly Member $user)
+            {
+                parent::__construct('x');
+            }
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function context(): array
+            {
+                return ['user' => $this->user];
+            }
+        });
+        [$message, $exception] = $this->sentEvents();
+
+        $key = ['__class' => Member::class, 'id' => 42];
+        $data = ['user' => $key, 'order' => ['buyer' => $key], 'team' => [$key], 'n' => 7];
+        self::assertSame($data, $message['extra']);
+        self::assertSame($data, $message['breadcrumbs'][0]['data']);
+        self::assertSame('Login of [' . Member::class . '] failed', $message['message']['formatted']);
+        self::assertSame([$key], $message['message']['params']);
+        self::assertSame(['user' => $key], $exception['contexts']['laravel']);
+        self::assertSame(['user' => $key], $exception['extra']['exception_context']);
+        $sent = (string) json_encode([$message['extra'], $message['breadcrumbs'], $message['message'], $exception['extra'], $exception['contexts'], $exception['breadcrumbs']]);
+        foreach (['Ana Ruiz', 'ana1', 'ana@example.com', '55 1234'] as $value) {
+            self::assertStringNotContainsString($value, $sent);
+        }
     }
 
     public function test_a_record_below_the_level_is_only_a_breadcrumb(): void

@@ -19,12 +19,12 @@ use Throwable;
  */
 final class ClientFactory
 {
-    public const VERSION = '0.7.0';
+    public const VERSION = '0.8.0';
 
     public const SDK_NAME = 'mothtrap.php.laravel';
 
     /** The keys of config/mothtrap.php that are not options of the core. */
-    private const PACKAGE_KEYS = ['breadcrumbs', 'cache_store', 'send_app_context'];
+    private const PACKAGE_KEYS = ['breadcrumbs', 'cache_store', 'send_app_context', 'user'];
 
     /** The options of the core that this package sets, because Laravel does this work. */
     private const NO_EFFECT = ['register_error_handlers', 'error_types', 'capture_error_types', 'collect_request', 'sdk'];

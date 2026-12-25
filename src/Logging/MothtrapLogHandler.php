@@ -12,6 +12,7 @@ use Mothtrap\Client;
 use Mothtrap\Laravel\EarlyCalls;
 use Mothtrap\Laravel\Integrations\ConsoleIntegration;
 use Mothtrap\Level;
+use Mothtrap\ModelKeys;
 use Throwable;
 
 /**
@@ -127,8 +128,10 @@ final class MothtrapLogHandler extends AbstractProcessingHandler
         }
 
         $fields = ['logger' => $this->channel];
-        // With no extra data, the array of the app is not copied.
-        $extra = $record->extra === [] ? $context : array_merge($record->extra, $context);
+        // A model in a log line gives its class and its key. With no extra data
+        // and no object, the array of the app is not copied.
+        $context = ModelKeys::in($context);
+        $extra = $record->extra === [] ? $context : array_merge(ModelKeys::in($record->extra), $context);
         if ($extra !== []) {
             $fields['extra'] = $extra;
         }

@@ -17,6 +17,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Mothtrap\Client;
 use Mothtrap\Laravel\Logging\ExceptionText;
 use Mothtrap\Level;
+use Mothtrap\ModelKeys;
 use Throwable;
 
 /**
@@ -45,13 +46,14 @@ final class BreadcrumbIntegration
             $events->listen(MessageLogged::class, $this->gate->listener(function (MessageLogged $event): void {
                 // The array of the app can be very large, so the package does
                 // not copy it. The breadcrumb gets a small copy.
-                /** @var array<string, mixed> $data */
                 $data = $event->context;
                 if (($data['exception'] ?? null) instanceof Throwable) {
                     $data['exception'] = $data['exception']::class;
                 }
                 // The text of an exception has the arguments of its calls.
                 $message = ExceptionText::read($event->message)->message ?? $event->message;
+                /** @var array<string, mixed> $data */
+                $data = ModelKeys::in($data);
                 $this->client->addBreadcrumb($message, 'log', 'default', Level::fromLogLevel($event->level), $data);
             }));
         }

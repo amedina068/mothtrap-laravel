@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Integrations;
 
-use Illuminate\Auth\SessionGuard;
 use Illuminate\Container\Container as CurrentContainer;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Log\Context\Repository;
@@ -23,11 +20,14 @@ use Mothtrap\Client;
 use Mothtrap\Event\EventArray;
 use Mothtrap\Event\RequestCollector;
 use Mothtrap\Event\SourceReader;
+use Mothtrap\FoundUser;
 use Mothtrap\Laravel\EarlyCalls;
 use Mothtrap\Laravel\Logging\MothtrapLogHandler;
 use Mothtrap\Laravel\MothtrapManager;
+use Mothtrap\ModelKeys;
 use ReflectionClass;
 use Symfony\Component\ErrorHandler\Error\FatalError;
+use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Throwable;
 
 /**
@@ -44,6 +44,12 @@ final class EventContext
 
     private ?BladeFrames $blade = null;
 
+    /**
+     * An Octane worker always has a request in the container: the fake request
+     * of its start, or the request before. See OctaneIntegration.
+     */
+    private bool $hasRequest;
+
     public function __construct(
         private readonly Container $app,
         private readonly MothtrapManager $manager,
@@ -52,6 +58,15 @@ final class EventContext
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
+        $this->hasRequest = ! isset($_SERVER['LARAVEL_OCTANE']) && getenv('LARAVEL_OCTANE') === false;
+    }
+
+    /**
+     * Octane tells when a request starts, and when other work starts.
+     */
+    public function setHasRequest(bool $hasRequest): void
+    {
+        $this->hasRequest = $hasRequest;
     }
 
     public function register(Dispatcher $events): void
@@ -78,7 +93,7 @@ final class EventContext
         $options = $this->client->options;
         if ($this->cleaner === null || $this->blade === null) {
             $scrubber = $options->scrub ? RequestCollector::scrubber($options) : null;
-            $this->cleaner = new EventCleaner($scrubber);
+            $this->cleaner = new EventCleaner($scrubber, RequestCollector::scrubber($options)->forUser());
             $this->blade = new BladeFrames($options, new SourceReader($scrubber), $scrubber);
         }
         if ($this->sendsAppContext) {
@@ -87,7 +102,7 @@ final class EventContext
         $event = $this->cleaner->clean($event);
         // The user and the request come from the code of the app, for example
         // a guard. If one of them fails, the event goes without it.
-        foreach ([$this->addUser(...), $this->addRequest(...)] as $add) {
+        foreach ([$this->manager->eventUser()->addTo(...), $this->addRequest(...)] as $add) {
             try {
                 $event = $add($event);
             } catch (Throwable $error) {
@@ -121,7 +136,7 @@ final class EventContext
             if ($context !== [] && ! isset($extra['exception_context'])) {
                 // The SDK keeps the first values of extra, so the data that the
                 // app gave to the event comes first.
-                $event['extra'] = $extra + ['exception_context' => $context];
+                $event['extra'] = $extra + ['exception_context' => ModelKeys::in($context)];
                 $this->client->removeFirst(['extra', 'exception_context']);
             }
         } catch (Throwable $error) {
@@ -134,7 +149,7 @@ final class EventContext
             if ($data !== []) {
                 $contexts = is_array($event['contexts'] ?? null) ? $event['contexts'] : [];
                 $own = is_array($contexts['laravel'] ?? null) ? $contexts['laravel'] : [];
-                $contexts['laravel'] = $own + $data;
+                $contexts['laravel'] = $own + ModelKeys::in($data);
                 $event['contexts'] = $contexts;
                 $this->client->removeFirst(...($own === [] ? [['contexts', 'laravel']] : array_map(
                     static fn(int|string $key): array => ['contexts', 'laravel', (string) $key],
@@ -158,7 +173,7 @@ final class EventContext
         if ($kept !== null) {
             return $kept;
         }
-        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        $request = $this->hasRequest && $this->app->bound('request') ? $this->app->make('request') : null;
         $route = $request instanceof Request ? $request->route() : null;
         if (! $request instanceof Request || ! $route instanceof Route) {
             return $current;
@@ -328,88 +343,9 @@ final class EventContext
      * @param  array<mixed>  $event
      * @return array<mixed>
      */
-    private function addUser(array $event): array
-    {
-        if (is_array($event['user'] ?? null) && isset($event['user']['id'])) {
-            return $event;
-        }
-        $fields = $this->userFields();
-        if ($fields !== []) {
-            $existing = is_array($event['user'] ?? null) ? $event['user'] : [];
-            $event['user'] = $existing + $fields;
-        }
-
-        return $event;
-    }
-
-    /**
-     * Reads the user that the app already loaded. It never loads the user:
-     * the query can be slow, and it can fail again for the same reason as the
-     * query that made this event.
-     *
-     * When the app did not load the user, the id of the session is there with
-     * no query. A resolver of the app needs the user, so it gets no id.
-     *
-     * @return array<mixed>
-     */
-    private function userFields(): array
-    {
-        if (! $this->app->resolved('auth')) {
-            return [];
-        }
-        $auth = $this->app->make('auth');
-        if (! $auth->hasResolvedGuards()) {
-            return [];
-        }
-        $guard = $auth->guard();
-        $resolver = $this->manager->userResolver();
-        $user = $guard->hasUser() ? $guard->user() : null;
-        if ($user instanceof Authenticatable) {
-            $fields = $resolver !== null ? $resolver($user) : $this->defaultFields($user);
-
-            return array_filter(is_array($fields) ? $fields : [], static fn(mixed $value): bool => $value !== null);
-        }
-        if ($resolver === null && $guard instanceof SessionGuard && $guard->getSession()->isStarted()) {
-            $id = $guard->getSession()->get($guard->getName());
-
-            return is_int($id) || is_string($id) ? ['id' => $id] : [];
-        }
-
-        return [];
-    }
-
-    /**
-     * Reads only the fields that the options allow. For a model, it reads
-     * only an attribute that the query loaded. Another attribute can throw
-     * (Model::shouldBeStrict()), or its accessor can make a query.
-     *
-     * @return array<string, mixed>
-     */
-    private function defaultFields(Authenticatable $user): array
-    {
-        $id = $user->getAuthIdentifier();
-        $fields = ['id' => is_int($id) ? $id : (is_scalar($id) ? (string) $id : null)];
-        $options = $this->client->options;
-        foreach (['email' => $options->sendUserEmail, 'name' => $options->sendUserName, 'username' => $options->sendUserName] as $attribute => $allowed) {
-            if (! $allowed || ($user instanceof Model && ! array_key_exists($attribute, $user->getAttributes()))) {
-                continue;
-            }
-            $value = $user instanceof Model ? $user->getAttribute($attribute) : ($user->{$attribute} ?? null);
-            if (is_string($value)) {
-                $fields[$attribute] = $value;
-            }
-        }
-
-        return $fields;
-    }
-
-    /**
-     * @param  array<mixed>  $event
-     * @return array<mixed>
-     */
     private function addRequest(array $event): array
     {
-        if (isset($event['request']) || ! $this->app->bound('request')) {
+        if (! $this->hasRequest || isset($event['request']) || ! $this->app->bound('request')) {
             return $event;
         }
         $request = $this->app->make('request');
@@ -452,10 +388,10 @@ final class EventContext
         }
         $event['request'] = $data;
 
-        if ($this->client->options->sendUserIp && $request->ip() !== null) {
-            $user = is_array($event['user'] ?? null) ? $event['user'] : [];
-            $user['ip_address'] = $request->ip();
-            $event['user'] = $user;
+        // A command can make a request to its own app, and a test does this. In a
+        // command, the address is the address of the server.
+        if ($this->client->options->sendUserIp && (! $inConsole || $this->app->runningUnitTests())) {
+            $event = (new FoundUser(ipAddress: self::clientAddress($request)))->addTo($event, $this->client->options);
         }
         $trace = RequestCollector::trace($request->headers->get('traceparent'));
         if ($trace !== null && ! isset($event['trace'])) {
@@ -471,6 +407,19 @@ final class EventContext
         }
 
         return $event;
+    }
+
+    /**
+     * The address of the client, with the trusted proxies of the app.
+     */
+    private static function clientAddress(Request $request): ?string
+    {
+        try {
+            return $request->ip();
+        } catch (ConflictingHeadersException) {
+            // Two headers of the proxies have different addresses.
+            return null;
+        }
     }
 
     public static function transaction(Request $request, Route $route): string

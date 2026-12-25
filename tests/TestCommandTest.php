@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Sleep;
 use Mothtrap\Laravel\Console\TestException;
 use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -70,6 +72,49 @@ final class TestCommandTest extends TestCase
             ->expectsOutputToContain('The server refused the test with 403 key_disabled.')
             ->expectsOutputToContain('Turn the key on in the Keys page, or use another key.')
             ->assertExitCode(1);
+    }
+
+    /**
+     * The server knows a new key only after some seconds.
+     */
+    #[DefineEnvironment('referenceServer')]
+    public function test_a_new_key_gets_more_attempts(): void
+    {
+        Sleep::fake();
+        ReferenceServer::faults(array_fill(0, 3, ['status' => 403, 'code' => 'invalid_key']));
+
+        $this->artisan('mothtrap:test')
+            ->expectsOutput('The server does not know the key. A new key can need 5 seconds, so the command tries again for 8 seconds.')
+            ->expectsOutputToContain('The server accepted 2 of 2 items.')
+            ->doesntExpectOutputToContain('The server refused the test')
+            ->assertExitCode(0);
+
+        Sleep::assertSleptTimes(3);
+        self::assertCount(2, ReferenceServer::events());
+    }
+
+    #[DefineEnvironment('referenceServer')]
+    public function test_a_wrong_key_fails_after_the_last_attempt(): void
+    {
+        Sleep::fake();
+        ReferenceServer::faults(array_fill(0, 20, ['status' => 403, 'code' => 'invalid_key']));
+
+        self::assertSame(1, Artisan::call('mothtrap:test'));
+        $output = Artisan::output();
+
+        self::assertSame(1, substr_count($output, 'The server does not know the key.'));
+        self::assertSame(1, substr_count($output, 'The server refused the test with 403 invalid_key.'));
+        self::assertStringContainsString('Copy the current server key from the Keys page of the project.', $output);
+        Sleep::assertSleptTimes(8);
+    }
+
+    #[DefineEnvironment('disabledKey')]
+    public function test_another_refusal_gets_no_more_attempts(): void
+    {
+        Sleep::fake();
+        $this->artisan('mothtrap:test')->assertExitCode(1);
+
+        Sleep::assertNeverSlept();
     }
 
     #[DefineEnvironment('referenceServer')]

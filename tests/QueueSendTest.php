@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Auth\GenericUser;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\WithConsoleEvents;
@@ -245,7 +247,7 @@ final class QueueSendTest extends TestCase
             self::assertSame('GET /caught', $event['transaction']);
             self::assertArrayNotHasKey('job', $event['contexts']);
             self::assertArrayNotHasKey('tags', $event);
-            self::assertArrayNotHasKey('user', $event);
+            self::assertSame(['ip_address' => '127.0.0.1'], $event['user']);
             self::assertSame($steps, array_slice(array_column($event['breadcrumbs'], 'message'), 0, 5));
         }
         self::assertSame(['wrapped', 'middle', 'the job'], array_column($this->eventOf('wrapped')['exceptions'], 'message'));
@@ -253,7 +255,7 @@ final class QueueSendTest extends TestCase
         self::assertSame(ScriptedJob::class, $event['transaction']);
         self::assertSame('sync', $event['contexts']['job']['connection']);
         self::assertSame(['in_job' => 'yes'], $event['tags']);
-        self::assertSame(['id' => 7], $event['user']);
+        self::assertSame(['id' => '7', 'ip_address' => '127.0.0.1'], $event['user']);
         self::assertSame([...$steps, 'after the job', 'wrapped'], array_column($event['breadcrumbs'], 'message'));
         self::assertSame('GET', $event['request']['method']);
     }
@@ -276,7 +278,7 @@ final class QueueSendTest extends TestCase
 
         self::assertSame(ScriptedJob::class, $event['transaction']);
         self::assertSame(ScriptedJob::class, $event['contexts']['job']['name']);
-        self::assertSame(['id' => 7], $event['user']);
+        self::assertSame(['id' => '7', 'ip_address' => '127.0.0.1'], $event['user']);
         self::assertEquals(['in_request' => 'yes', 'in_job' => 'yes'], $event['tags']);
         self::assertSame(
             ['GET /uncaught', 'a step of the request', 'Processing ' . ScriptedJob::class, 'a step of the job', 'Failed ' . ScriptedJob::class],
@@ -450,6 +452,51 @@ final class QueueSendTest extends TestCase
         self::assertArrayNotHasKey('user', $event);
         self::assertArrayNotHasKey('tags', $event);
         self::assertSame('database', $event['contexts']['job']['connection']);
+    }
+
+    public function test_the_user_that_a_worker_job_gives_is_not_in_the_next_job(): void
+    {
+        $this->script('first', static function (): void {
+            Mothtrap::setUser(['id' => 7, 'email' => 'eva@example.com']);
+            Log::warning('in the first job');
+        });
+        $this->script('second', static fn() => Log::warning('in the second job'));
+        dispatch(new ScriptedJob('first'));
+        dispatch(new ScriptedJob('second'));
+        $this->work();
+        [$first, $second] = $this->probe->events();
+
+        self::assertSame(['id' => '7', 'email' => 'eva@example.com'], $first['user']);
+        self::assertArrayNotHasKey('user', $second);
+    }
+
+    /**
+     * Laravel keeps the user of the guard between two jobs of a worker.
+     */
+    #[TestWith(['ends', 0])]
+    #[TestWith(['throws', 1])]
+    public function test_the_logged_in_user_of_a_worker_job_is_not_in_the_next_job(string $end, int $failures): void
+    {
+        Mothtrap::resolveUserUsing(static fn(Authenticatable $user): array => ['id' => $user->getAuthIdentifier(), 'email' => 'ana@example.com', 'phone' => '55 1234']);
+        $this->script('first', static function () use ($end): void {
+            auth()->setUser(new GenericUser(['id' => 42]));
+            if ($end === 'throws') {
+                throw new RuntimeException('the first job');
+            }
+        });
+        $this->script('second', static fn() => Log::warning('in the second job'));
+        $this->script('third', static function (): void {
+            auth()->setUser(new GenericUser(['id' => 43]));
+            Log::warning('in the third job');
+        });
+        foreach (['first', 'second', 'third', 'second'] as $name) {
+            dispatch(new ScriptedJob($name));
+        }
+        $this->work();
+
+        $user = static fn(string $id): array => ['id' => $id, 'email' => 'ana@example.com', 'data' => ['phone' => '55 1234']];
+        $users = array_map(static fn(array $event): array => $event['user'] ?? [], $this->probe->events());
+        self::assertSame([...array_fill(0, $failures, $user('42')), [], $user('43'), []], $users);
     }
 
     public function test_one_exception_object_of_many_sync_jobs_uses_no_more_memory(): void

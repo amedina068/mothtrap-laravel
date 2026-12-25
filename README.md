@@ -54,7 +54,7 @@ CAUTION: The server key is a secret. Never put it in a `VITE_` variable.
    php artisan mothtrap:test
    ```
 
-   The command prints the answer of the server and a link to the issues. If the test fails, it prints the cause and the fix, and exits with code 1. A new key works after about 10 seconds.
+   The command prints the answer of the server and a link to the issues. If the test fails, it prints the cause and the fix, and exits with code 1. If the key is new, the command tries again for 8 seconds. It also shows which [user fields](#identify-the-user) the events have.
 
 2. Test the log channel. The first command does not use it:
 
@@ -65,6 +65,73 @@ CAUTION: The server key is a secret. Never put it in a `VITE_` variable.
 The line must be in the issues of the project. If it is not there, look at `LOG_STACK` on that server, then run `php artisan config:cache`.
 
 Run both commands as the user of PHP-FPM. Another user does not see the [outage pause](#when-mothtrap-is-down) of the web app.
+
+## Identify the user
+
+The package finds the logged-in user of Laravel and sends the id and the IP address. To send more, add the key `user` to the `mothtrap` channel in `config/logging.php`:
+
+```php
+'mothtrap' => [
+    'driver' => 'mothtrap',
+    'level' => 'warning',
+    'user' => ['id', 'username'],
+],
+```
+
+Your app decides. Each field in the list goes out, and no other option is necessary:
+
+- The names are attributes or accessors of your user model. If your model has another name for a field, write the field first: `'username' => 'nickname'`.
+- Mothtrap knows `id`, `username`, `email` and `name`. Each other name goes to `user.data`, for example `plan` or `phone`.
+- The list applies to all the events, also to exceptions, jobs and commands that do not use the channel. You do not need the channel in `LOG_STACK` for this.
+- The first `mothtrap` channel with the key `user` gives the list. A `stack` channel has no list of its own. With no such channel, the key `user` in `config/mothtrap.php` applies.
+- The id always goes out, also with an empty list.
+- Passwords, tokens and other credentials become `[Filtered]`.
+- The package makes no query for an event. A relation, a column that your query did not load, or an accessor or a cast that makes a query gives no field.
+
+To see the names that your user model does not have, run `php artisan mothtrap:test`.
+
+### Identify the user in code
+
+If a list is not sufficient, choose the fields in `boot()` of a service provider:
+
+```php
+use App\Models\User;
+use Mothtrap\Laravel\Facades\Mothtrap;
+
+Mothtrap::resolveUserUsing(fn (User $user): array => [
+    'id' => $user->id,
+    'username' => $user->username,
+    'plan' => $user->isPaying() ? 'paid' : 'free',
+]);
+```
+
+If the callback returns `null`, the event has no user. If it throws, the event has the id and the IP address.
+
+If your app has no Laravel login, for example in a webhook, set the user of the next events:
+
+```php
+use Mothtrap\Laravel\Facades\Mothtrap;
+
+Mothtrap::setUser(['id' => $customer->id, 'username' => $customer->username]);
+```
+
+`setUser()` wins over the callback, and the callback wins over the list. `setUser(null)` removes the user. A model gives only its id: `setUser($customer)` does not send its other attributes.
+
+The user of one request, job or scheduled task is never in the events of the next one.
+
+### Give the user to the browser
+
+`Mothtrap::currentUser()` returns the same fields, or `null` with no user. So your app has one list for the backend and the frontend. In a Blade layout:
+
+```blade
+<script>
+    window.mothtrapUser = @json(Mothtrap::currentUser());
+</script>
+```
+
+Then give it to the [browser SDK](https://github.com/amedina068/mothtrap-js) with `setUser(window.mothtrapUser)`.
+
+CAUTION: Do not do this in a page that a cache keeps for all the users. If the app did not load the user, this method loads it with one query.
 
 ## Tests of your app
 
@@ -124,7 +191,7 @@ Mothtrap::configureScope(function (Scope $scope): void {
 Mothtrap::captureMessage('Order {order} failed', 'warning', ['order' => 7]);
 ```
 
-A model in the data gives its attributes, and starts no query. An API resource, or a DTO with `JsonSerializable`, `Arrayable` or `Jsonable`, gives only its class name. If you need its data, log the array:
+A model in a log line gives only its class name and its key. If you need an attribute, log it: `['email' => $user->email]`. An API resource, or a DTO with `JsonSerializable`, `Arrayable` or `Jsonable`, gives only its class name. If you need its data, log the array:
 
 ```php
 use Illuminate\Support\Facades\Log;
@@ -147,6 +214,8 @@ while ($message = $consumer->next()) {
     Mothtrap::flush();
 }
 ```
+
+`reset()` removes the data of `setUser()`, the tags and the breadcrumbs. It also forgets the logged-in user, because the guard of Laravel keeps the user of the last message. If your daemon has a service user, set it after each `reset()`, with `Auth::setUser($service)` or `Mothtrap::setUser(['id' => $service->id])`.
 
 Without `reset()`, an event can have the data of an earlier message. Without `flush()`, the events wait in the buffer. A `SIGTERM` with no handler loses the events in the buffer. Handle the signal with `$this->trap()` and end the loop.
 
@@ -177,9 +246,10 @@ php artisan vendor:publish --tag=mothtrap-config
 | `sample_rate` | `MOTHTRAP_SAMPLE_RATE` | `1.0` | The share of the events that go out, from 0 to 1. |
 | `before_send` | | `null` | A class that changes or drops each event. See [Choose what to report](#choose-what-to-report). |
 | `before_breadcrumb` | | `null` | A class that changes or drops each breadcrumb. |
-| `send_user_email` | `MOTHTRAP_SEND_USER_EMAIL` | `false` | Sends the email of the user. |
-| `send_user_name` | `MOTHTRAP_SEND_USER_NAME` | `false` | Sends the names of the user. |
-| `send_user_ip` | `MOTHTRAP_SEND_USER_IP` | `false` | Sends the IP address of the user, from `$request->ip()`. |
+| `user` | | `null` | The user fields that go out. The key `user` of the log channel wins. See [Identify the user](#identify-the-user). |
+| `send_user_email` | | `false` | Sends the email of the logged-in user. It acts only when your app chooses no fields. |
+| `send_user_name` | | `false` | Sends the `name` and the `username` of the logged-in user. It acts only when your app chooses no fields. |
+| `send_user_ip` | | `true` | Sends the IP address of the visitor, from `$request->ip()`. The trusted proxies of your app apply. |
 | `send_app_context` | `MOTHTRAP_SEND_APP_CONTEXT` | `true` | Sends `context()` of the exceptions and the visible data of the `Context` facade. |
 | `send_exception_properties` | `MOTHTRAP_SEND_EXCEPTION_PROPERTIES` | `false` | Sends the public properties of an exception. |
 | `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` | `never`, `small` (10 KiB or less) or `always` (64 KiB or less). |
@@ -290,24 +360,13 @@ Then give its name in `config/mothtrap.php`:
 
 If an event is missing, set `MOTHTRAP_DEBUG=true` and read the cause in the PHP error log.
 
-## Users and privacy
+## Privacy
 
-By default, the package sends only the id of the user. It makes no query to find the user. To choose the fields, give a resolver in a service provider:
-
-```php
-use Mothtrap\Laravel\Facades\Mothtrap;
-
-Mothtrap::resolveUserUsing(fn ($user) => [
-    'id' => $user->getAuthIdentifier(),
-    'plan' => $user->plan,
-]);
-```
-
-- The email, the names and the IP address still need their `send_user_*` keys. A phone number, an address and a birth date become `[Filtered]`.
+- The package sends the id of the user and the IP address of the visitor. To keep the address out, set `send_user_ip` to `false`. Your app [chooses the other fields](#identify-the-user).
 - The package sends no request body, no cookies, no `Authorization` header and no arguments of the calls.
 - The package sends the data of `context()` and of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`. The hidden data of `Context` never goes out.
 - The values in the SQL of a `QueryException` become `?`, and its message has no bindings.
-- The scrubber replaces passwords, tokens, API keys, card numbers and email addresses with `[Filtered]`. It cannot find each secret, for example an argument with no name in a command line.
+- The scrubber replaces passwords, tokens, API keys, card numbers and email addresses with `[Filtered]`. In the user of the event, an email address stays. The scrubber cannot find each secret, for example an argument with no name in a command line.
 - An exception property can have a name, a phone number or a bank account, and the scrubber does not know these values. Set `MOTHTRAP_SEND_EXCEPTION_PROPERTIES=true` only if your exceptions have no such data.
 - `scrub_allow` applies everywhere, also in the query and the body of a request. Never give it the name of a credential.
 
@@ -331,7 +390,7 @@ php artisan mothtrap:deploy
 | `--url` | none. The page of the deploy in the deploy tool. |
 | `--strict` | off. Exits with code 1 also when the server does not answer or refuses the deploy. |
 
-An outage of Mothtrap does not stop your deploy script: the command waits 2 seconds at most and exits with code 0. A setup problem, for example an empty key, gives code 1.
+An outage of Mothtrap does not stop your deploy script: the command waits 2 seconds at most and exits with code 0. If `MOTHTRAP_ENABLED` is `false`, or the URL or the key is empty, the command prints one line and exits with code 0. Another setup problem, for example a key that is not valid, gives code 1.
 
 [Deploys](https://github.com/amedina068/mothtrap-laravel/blob/main/docs/deploys.md) has the steps for Laravel Forge, Envoyer and GitHub Actions, and all the exit codes.
 
@@ -349,6 +408,7 @@ The package writes its problems to the PHP error log (`error_log` in `php.ini`) 
 |---|---|
 | Exceptions arrive, but no log line | Set `LOG_STACK=single,mothtrap` on that server, then run `php artisan config:cache`. |
 | An event is missing | Set `MOTHTRAP_DEBUG=true`, then read the cause in the PHP error log. |
+| `The user has no column and no accessor` | Correct the names in the key `user`. See [Identify the user](#identify-the-user). |
 | Your tests make issues | See [Tests of your app](#tests-of-your-app). |
 | `MOTHTRAP_URL or MOTHTRAP_KEY is empty` | Set both in `.env`. |
 | `MOTHTRAP_ENABLED is false` | Set `MOTHTRAP_ENABLED=true`. |
@@ -376,6 +436,7 @@ The package writes its problems to the PHP error log (`error_log` in `php.ini`) 
 
 | SDK | `mothtrap-php` | PHP | Laravel | Protocol | Oldest Mothtrap server |
 |---|---|---|---|---|---|
+| 0.8 | 0.9 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.7 | 0.8 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.6 | 0.7 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.5 | 0.6 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |

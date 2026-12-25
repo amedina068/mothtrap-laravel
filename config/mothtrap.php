@@ -35,10 +35,19 @@ return [
 
     'sample_rate' => (float) env('MOTHTRAP_SAMPLE_RATE', env('RUSTYBAR_SAMPLE_RATE', 1.0)),
 
-    // Personal data. The SDK sends only user.id unless you turn these on.
-    'send_user_email' => (bool) env('MOTHTRAP_SEND_USER_EMAIL', env('RUSTYBAR_SEND_USER_EMAIL', false)),
-    'send_user_name' => (bool) env('MOTHTRAP_SEND_USER_NAME', env('RUSTYBAR_SEND_USER_NAME', false)),
-    'send_user_ip' => (bool) env('MOTHTRAP_SEND_USER_IP', env('RUSTYBAR_SEND_USER_IP', false)),
+    // The fields of the logged-in user that go out, for example
+    // ['id', 'username' => 'nickname', 'plan']. The key 'user' of the mothtrap
+    // channel in config/logging.php is the usual place, and it wins. With null,
+    // only the id goes out.
+    'user' => null,
+
+    // The list above is the usual way to send the email and the names. These two
+    // act only when your app chooses no fields.
+    'send_user_email' => false,
+    'send_user_name' => false,
+
+    // The IP address of the client, from $request->ip().
+    'send_user_ip' => true,
 
     // true sends the text, the numbers and the booleans in the public
     // properties of each exception, for example $orderId. A property can also
@@ -62,8 +71,7 @@ return [
 
     // Key names that the scrubber keeps, for example 'cookie_consent'. A name
     // applies everywhere, also in the query and the body of a request, so never
-    // give the name of a credential. It also keeps a phone number, an address
-    // or a birth date of the user. The rules for the values still apply.
+    // give the name of a credential. The rules for the values still apply.
     'scrub_allow' => [],
 
     // false turns off the scrubber, and then the server is the only filter.

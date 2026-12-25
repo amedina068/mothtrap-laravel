@@ -4,6 +4,27 @@ The [changelog](../CHANGELOG.md) has all the changes of each version. If you ski
 
 After each upgrade, run `php artisan config:cache`. Then restart the workers with `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
 
+## From 0.7 to 0.8
+
+CAUTION: Look at `resolveUserUsing()` and at each `setUser()` before you update. The package now sends each field that they give, also the email, the names, the phone number and the IP address. Version 0.7 removed these fields or replaced them with `[Filtered]`, unless an option was on.
+
+1. Remove the fields that must not leave the app from the callback of `resolveUserUsing()` and from the calls of `setUser()`.
+2. Install the new version:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.8" --with-dependencies
+   ```
+
+3. If your callback returns only attributes of the user, you can replace it with the key `user` of the log channel. Read [Identify the user](../README.md#identify-the-user).
+4. The events of a web request now have the IP address of the visitor. If you do not want it, set `'send_user_ip' => false` in `config/mothtrap.php`.
+5. Remove `MOTHTRAP_SEND_USER_IP`, `MOTHTRAP_SEND_USER_EMAIL` and `MOTHTRAP_SEND_USER_NAME` from `.env`, and also the names with `RUSTYBAR_`. The package does not read them now, so a variable that stays has no effect. To send the email and the names, use the key `user` of the log channel.
+6. If you published `config/mothtrap.php`, copy the three `send_user_*` lines from the new file. Your old file still reads these variables, and it keeps the address out.
+7. Look for log lines with a model, for example `Log::error('Failed', ['user' => $user])`. The event now has only the class name and the key. If you need an attribute, log this attribute.
+8. If a deploy script needs an error when `MOTHTRAP_KEY` is empty, do this check in the script. `mothtrap:deploy` now exits with code 0.
+9. If you have a daemon, look at each call of `Mothtrap::reset()`. It now also forgets the logged-in user. If the daemon has a service user, set it after each `reset()`, with `Auth::setUser($service)` or `Mothtrap::setUser(['id' => $service->id])`.
+10. If a job or a message has the same user as an earlier one, log the user in again with `Auth::setUser()`. If the guard is not a session guard, give a new user object.
+11. Run `php artisan mothtrap:test`. It shows the user fields that the events have.
+
 ## From 0.6 to 0.7
 
 CAUTION: Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' => false`. Version 0.7 turns the scrubber off, and secrets leave the app. If you do not want this, delete the line.
@@ -15,7 +36,7 @@ CAUTION: Look at `scrub` in `config/mothtrap.php`. Version 0.6 ignored `'scrub' 
    ```
 
 2. The event now has the result of `context()` of an exception and the visible data of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`.
-3. If your app adds fields to the user, for example `plan`, the event now has them. Read [Users and privacy](../README.md#users-and-privacy).
+3. If your app adds fields to the user, for example `plan`, the event now has them. Read [Users and privacy](../README.md#identify-the-user).
 4. Read the PHP error log. The package writes one line for each key of `config/mothtrap.php` that has a wrong value or no effect.
 
 ## From 0.5 to 0.6

@@ -382,6 +382,6 @@ final class AppContextTest extends TestCase
         $this->client()->getScope()->setUser(['id' => 7, 'plan' => 'pro', 'last_error' => 'x (Connection: mysql, SQL: select "SECRET")']);
         Log::error('x');
 
-        self::assertSame(['id' => 7, 'data' => ['plan' => 'pro', 'last_error' => 'x']], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '7', 'data' => ['plan' => 'pro', 'last_error' => 'x']], $this->onlyEvent()['user']);
     }
 }
