@@ -96,12 +96,17 @@ final class AuthUserTest extends TestCase
     private static function work(array $jobs, array $middleware = [], string $runner = 'worker'): void
     {
         self::dispatchAll($jobs, $middleware);
+        self::runJobs(count($jobs), $runner);
+    }
+
+    private static function runJobs(int $jobs, string $runner): void
+    {
         if ($runner === 'worker') {
             app(\Illuminate\Contracts\Console\Kernel::class)->call('queue:work', ['--stop-when-empty' => true, '--memory' => 1024, '--sleep' => 0]);
 
             return;
         }
-        foreach ($jobs as $_) {
+        for ($n = 0; $n < $jobs; $n++) {
             if ($runner === 'once') {
                 // It does not fire the Looping event.
                 app('queue.worker')->runNextJob('database', 'default', new WorkerOptions(maxTries: 1));
@@ -189,7 +194,7 @@ final class AuthUserTest extends TestCase
             $login(2)();
             Mothtrap::reset();
             $log();
-        }, $log]), [1, 1, 2, null, null]];
+        }, $log]), [1, null, 2, null, null]];
         yield 'the worker start | reset() in the job' => [$worker($startUser, [static function () use ($log): void {
             Mothtrap::reset();
             $log();
@@ -204,15 +209,109 @@ final class AuthUserTest extends TestCase
                 $handler();
             }
         };
-        yield 'the daemon start | reset()' => [$messages($startUser, [$log, $log, $log]), [9, 9, 9]];
-        yield 'the daemon start, then a message | reset()' => [$messages($startUser, [$log, $login(1), $log]), [9, 1, null]];
+        yield 'the daemon start | reset()' => [$messages($startUser, [$log, $log, $log]), [null, null, null]];
+        yield 'the daemon start, then a message | reset()' => [$messages($startUser, [$log, $login(1), $log]), [null, 1, null]];
+        yield 'the first message, before the first reset() | reset()' => [$messages($login(1), [$log, $log]), [1, null, null]];
+        yield 'setUser() of the package after each reset() | reset()' => [$messages($startUser, array_fill(0, 2, static function () use ($log): void {
+            Mothtrap::setUser(['id' => 9]);
+            $log();
+        })), [9, 9]];
         yield 'the message | reset()' => [$messages($none, [$login(1), $log, $login(2), $log]), [1, null, 2, null]];
         yield 'one object in each message | reset()' => [$messages($none, [$same, $same, $log, $same, $log]), [2, 2, null, 2, null]];
         $service = self::user(9);
         yield 'the daemon start, and the same object after a message | reset()' => [$messages(static fn() => auth()->setUser($service), [$login(1), static function () use ($service, $log): void {
             auth()->setUser($service);
             $log();
-        }, $log]), [1, 9, 9]];
+        }, $log]), [1, 9, null]];
+
+        // The guard still has the user of the work before.
+        $restore = static function () use ($login, $log): void {
+            $previous = auth()->user();
+            $login(2)();
+            self::assertNotNull($previous);
+            auth()->setUser($previous);
+            $log();
+        };
+        foreach (['worker', 'once', 'no popping'] as $runner) {
+            yield "a job that restores the user of the job before | the job ends | {$runner}" => [$worker($none, [$login(1), $restore, $log, $login(1), $restore], $runner), [1, 2, null, null, 1, 2, null]];
+        }
+        yield 'a job that restores its own user | the job ends' => [$worker($none, [$same, static function () use ($same, $restore): void {
+            $same();
+            $restore();
+        }, $log]), [2, 2, 2, 2, null]];
+        yield 'one object after a job that restores it | the job ends' => [$worker($none, [$same, $restore, $same, $log, $same]), [2, 2, null, 2, null, 2]];
+        yield 'a message that restores the user of the message before | reset()' => [$messages($none, [$login(1), $restore, $log]), [1, 2, null, null]];
+        $restoreAfter = static fn(Closure $step): Closure => static function () use ($step, $login, $log): void {
+            $previous = auth()->user();
+            $login(2)();
+            $step();
+            self::assertNotNull($previous);
+            auth()->setUser($previous);
+            $log();
+        };
+        $sync = static function (): void {
+            ScriptedJob::$scripts['inner'] = static function (): void {};
+            ScriptedJob::dispatchSync('inner');
+        };
+        $search = static fn() => app('queue.worker')->runNextJob('database', 'empty', new WorkerOptions(sleep: 0));
+        $other = static function () use ($log): void {
+            ScriptedJob::$scripts['other'] = $log;
+            dispatch(new ScriptedJob('other'))->onQueue('other');
+            app('queue.worker')->runNextJob('database', 'other', new WorkerOptions(maxTries: 1));
+        };
+        yield 'a message that restores a user after a sync job | reset()' => [$messages($none, [$login(1), $restoreAfter($sync), $log]), [1, 2, null, null]];
+        yield 'a job that restores a user after a sync job | the job ends' => [$worker($none, [$login(1), $restoreAfter($sync), $log]), [1, 2, null, null]];
+        yield 'a job that restores a user after a search | the job ends' => [$worker($none, [$login(1), $restoreAfter($search), $log]), [1, 2, null, null]];
+        yield 'a job that restores a user after a worker | the job ends' => [$worker($none, [$login(1), $restoreAfter($other), $log]), [1, 2, 2, null, null]];
+        yield 'the Context, and the job restores the user before it | the job ends' => [static function () use ($login, $log): void {
+            $previous = null;
+            Context::hydrated(static function (Repository $context) use (&$previous): void {
+                if ($context->hasHidden('auth_id')) {
+                    $previous = auth()->user();
+                    auth()->setUser(self::user($context->getHidden('auth_id')));
+                }
+            });
+            self::dispatchAll([$login(1), 2, null]);
+            ScriptedJob::$scripts['job 1'] = static function () use (&$previous, $log): void {
+                $log();
+                self::assertNotNull($previous);
+                auth()->setUser($previous);
+                $log();
+            };
+            self::runJobs(3, 'worker');
+        }, [1, 2, null, null]];
+
+        foreach (['worker', 'once', 'no popping'] as $runner) {
+            yield "the Context, with a sync job in its callback | the job ends | {$runner}" => [static function () use ($log, $runner): void {
+                ScriptedJob::$scripts['inner'] = static function (): void {};
+                Context::hydrated(static function (Repository $context): void {
+                    if ($context->hasHidden('auth_id')) {
+                        auth()->setUser(self::user($context->getHidden('auth_id')));
+                        $context->forgetHidden('auth_id');
+                        ScriptedJob::dispatchSync('inner');
+                    }
+                });
+                self::work([1, null, $log], runner: $runner);
+            }, [1, null, null]];
+        }
+        $nested = static function () use ($login, $log): void {
+            ScriptedJob::$scripts['nested'] = $login(1);
+            dispatch(new ScriptedJob('nested'))->onQueue('nested');
+            app('queue.worker')->runNextJob('database', 'nested', new WorkerOptions(maxTries: 1));
+            $log();
+        };
+        yield 'the worker start, and a job that runs a worker | the job ends' => [$worker($startUser, [static function () use ($nested): void {
+            $nested();
+            auth()->setUser(self::user(3));
+            Log::warning('x');
+        }, $log]), [1, null, 3, null]];
+        yield 'the worker start, and a job that restores it after a worker | the job ends' => [$worker($startUser, [static function () use ($nested, $log): void {
+            $start = auth()->user();
+            self::assertNotNull($start);
+            $nested();
+            auth()->setUser($start);
+            $log();
+        }, $log]), [1, null, 9, 9]];
 
         yield 'the task | the task ends' => [static function () use ($log, $same): void {
             foreach ([$same, $log, $same, $log] as $index => $task) {

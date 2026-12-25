@@ -63,8 +63,8 @@ final class MothtrapManager
 
     /**
      * Goes back to the base scope with no data. A daemon calls it at the start
-     * of each message, so an event has no data of the message before it. The
-     * user that is logged in at the first call stays.
+     * of each message, so an event has no data of the message before it. An
+     * event has the logged-in user only after the app logs it in again.
      */
     public function reset(): void
     {

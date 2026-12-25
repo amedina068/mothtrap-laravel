@@ -215,7 +215,7 @@ while ($message = $consumer->next()) {
 }
 ```
 
-`reset()` removes the data of `setUser()`, the tags and the breadcrumbs. It also forgets the user that the last message logged in. The user that is logged in at the first `reset()` stays, for example a service user. So call `reset()` also before the first message.
+`reset()` removes the data of `setUser()`, the tags and the breadcrumbs. It also forgets the logged-in user, because the guard of Laravel keeps the user of the last message. If your daemon has a service user, set it after each `reset()`, with `Auth::setUser($service)` or `Mothtrap::setUser(['id' => $service->id])`.
 
 Without `reset()`, an event can have the data of an earlier message. Without `flush()`, the events wait in the buffer. A `SIGTERM` with no handler loses the events in the buffer. Handle the signal with `$this->trap()` and end the loop.
 

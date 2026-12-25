@@ -25,7 +25,7 @@ CAUTION: Do not move a tag. Packagist has the version as soon as you push the ta
 ## Versions
 
 - A pre-release has a suffix, for example `v0.8.0-beta.1`.
-- `composer.json` and the three drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.8.0`. If this package needs a newer `mothtrap-php`, release `mothtrap-php` first. Then change the range in all four files.
+- `composer.json` and the three drivers in `contract/drivers/laravel-*` require `mothtrap/mothtrap-php` `^0.9.0`. If this package needs a newer `mothtrap-php`, release `mothtrap-php` first. Then change the range in all four files.
 
 ## The protocol tag
 

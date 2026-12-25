@@ -24,6 +24,8 @@ use WeakReference;
  */
 final class AuthUser
 {
+    private const MAX_NEXT = 100;
+
     private ?Container $app = null;
 
     /**
@@ -35,15 +37,6 @@ final class AuthUser
     private ?WeakReference $before = null;
 
     /**
-     * The user of the first call of reset() in this work.
-     *
-     * @var WeakReference<Authenticatable>|null
-     */
-    private ?WeakReference $atReset = null;
-
-    private bool $hasReset = false;
-
-    /**
      * The guard keeps the user after the work of this user ends. No event has
      * this user until the app logs it in again.
      *
@@ -52,15 +45,25 @@ final class AuthUser
     private ?WeakReference $ended = null;
 
     /**
-     * The user before the next job, or null when no job comes next.
-     *
-     * @var array{user: WeakReference<Authenticatable>|null, isSearch: bool}|null
+     * True when another user logged in after the work of the ended user. The
+     * app can then put back the user that it found in the guard.
      */
-    private ?array $next = null;
+    private bool $hasOtherUser = false;
+
+    /**
+     * The user before each job that starts now. A callback of the Context can
+     * start a sync job, so the list can have more than one user.
+     *
+     * @var list<WeakReference<Authenticatable>|null>
+     */
+    private array $next = [];
+
+    /** True when the first user of the list is from the search of a worker. */
+    private bool $isSearch = false;
 
     private bool $isListening = false;
 
-    /** @var list<array{WeakReference<Authenticatable>|null, WeakReference<Authenticatable>|null, bool}> The state of the work around the work that runs. */
+    /** @var list<WeakReference<Authenticatable>|null> The value of $before for each job or task around the work that runs. */
     private array $outer = [];
 
     public function connect(Container $app): void
@@ -112,8 +115,14 @@ final class AuthUser
      */
     public function beforeJob(bool $isSearch): void
     {
-        if ($isSearch || $this->next === null || ! $this->next['isSearch']) {
-            $this->next = ['user' => $this->reference(), 'isSearch' => $isSearch];
+        // An app can restore a Context with no job, so the list has a limit.
+        if ($isSearch || count($this->next) >= self::MAX_NEXT) {
+            $this->next = [];
+            $this->isSearch = $isSearch;
+        }
+        $this->next[] = $this->reference();
+        if ($isSearch && $this->outer === []) {
+            $this->hasOtherUser = false;
         }
     }
 
@@ -122,7 +131,9 @@ final class AuthUser
      */
     public function startSyncJob(): void
     {
-        $this->next = null;
+        if (count($this->next) > ($this->isSearch ? 1 : 0)) {
+            array_pop($this->next);
+        }
     }
 
     /**
@@ -130,10 +141,14 @@ final class AuthUser
      */
     public function startWork(): void
     {
-        $this->outer[] = [$this->before, $this->atReset, $this->hasReset];
-        $this->before = $this->next === null ? $this->reference() : $this->next['user'];
-        $this->next = $this->atReset = null;
-        $this->hasReset = false;
+        $this->outer[] = $this->before;
+        if ($this->next === []) {
+            $this->before = $this->reference();
+        } else {
+            $this->before = $this->next[$this->isSearch ? 0 : count($this->next) - 1];
+        }
+        $this->next = [];
+        $this->isSearch = false;
     }
 
     /**
@@ -142,21 +157,20 @@ final class AuthUser
     public function endWork(): void
     {
         $this->endUser($this->before);
-        [$this->before, $this->atReset, $this->hasReset] = array_pop($this->outer) ?? [null, null, false];
+        $this->before = array_pop($this->outer);
+        // The work around it continues, and it can have another user.
+        $this->hasOtherUser = $this->outer !== [];
     }
 
     /**
-     * The app calls reset() before each message. The user of the first call is
-     * not the user of a message, for example the service user of a daemon. A
-     * web request has one user, and this user is still logged in.
+     * A daemon calls reset() before each message. The user can be from the
+     * message before it, so no event has this user until the app logs it in
+     * again. A web request has one user, and this user is still logged in.
      */
     public function reset(): void
     {
-        if (! $this->hasReset) {
-            $this->atReset = $this->reference();
-            $this->hasReset = true;
-        } elseif (! $this->app instanceof Application || $this->app->runningInConsole()) {
-            $this->endUser($this->atReset);
+        if (! $this->app instanceof Application || $this->app->runningInConsole()) {
+            $this->endUser($this->before);
         }
     }
 
@@ -165,9 +179,9 @@ final class AuthUser
      */
     public function forget(): void
     {
-        $this->before = $this->atReset = $this->next = null;
-        $this->hasReset = false;
-        $this->outer = [];
+        $this->before = null;
+        $this->next = $this->outer = [];
+        $this->isSearch = false;
         $this->endUser(null);
     }
 
@@ -181,6 +195,7 @@ final class AuthUser
             $this->ended = WeakReference::create($user);
             $this->listen();
         }
+        $this->hasOtherUser = false;
     }
 
     /**
@@ -194,7 +209,9 @@ final class AuthUser
         }
         $this->isListening = true;
         $this->app->make('events')->listen(Authenticated::class, function (Authenticated $event): void {
-            if ($event->user === $this->ended?->get()) {
+            if ($event->user !== $this->ended?->get()) {
+                $this->hasOtherUser = true;
+            } elseif (! $this->hasOtherUser) {
                 $this->ended = null;
             }
         });
