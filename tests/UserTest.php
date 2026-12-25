@@ -89,14 +89,14 @@ final class UserTest extends TestCase
     public function test_the_package_never_loads_the_user_and_sends_the_id_of_the_session(): void
     {
         self::assertSame([], $this->queriesOf('/guard'));
-        self::assertSame(['id' => '42'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('sessionUser')]
     public function test_a_deleted_user_makes_no_second_query(): void
     {
         self::assertCount(1, $this->queriesOf('/deleted'));
-        self::assertSame(['id' => '42'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('sendEmailAndName')]
@@ -107,7 +107,7 @@ final class UserTest extends TestCase
             $user = (new Member())->newFromBuilder(['id' => 42, 'email' => 'ana@example.com']);
             $this->actingAs($user)->get('/boom');
 
-            self::assertSame(['id' => '42', 'email' => 'ana@example.com'], $this->onlyEvent()['user']);
+            self::assertSame(['id' => '42', 'email' => 'ana@example.com', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
         } finally {
             Model::shouldBeStrict(false);
         }
@@ -123,11 +123,11 @@ final class UserTest extends TestCase
         $app['config']->set('mothtrap.send_user_ip', true);
     }
 
-    public function test_the_default_user_has_only_the_id(): void
+    public function test_the_default_user_has_only_the_id_and_the_address(): void
     {
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => '42'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('sendEmail')]
@@ -135,22 +135,22 @@ final class UserTest extends TestCase
     {
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => '42', 'email' => 'ana@example.com'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'email' => 'ana@example.com', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('sendIp')]
-    public function test_the_ip_option_adds_the_ip_of_the_request(): void
+    public function test_the_ip_option_sends_the_ip_of_the_request(): void
     {
         $this->actingAs($this->user())->get('/boom', ['REMOTE_ADDR' => '203.0.113.9']);
 
         self::assertSame(['id' => '42', 'ip_address' => '203.0.113.9'], $this->onlyEvent()['user']);
     }
 
-    public function test_a_guest_has_no_user(): void
+    public function test_a_guest_has_only_the_address(): void
     {
         $this->get('/boom');
 
-        self::assertArrayNotHasKey('user', $this->onlyEvent());
+        self::assertSame(['ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('sendEmail')]
@@ -159,7 +159,7 @@ final class UserTest extends TestCase
         Mothtrap::resolveUserUsing(static fn(Authenticatable $user): array => ['id' => 'user-' . $user->getAuthIdentifier(), 'email' => 'masked@example.com']);
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => 'user-42', 'email' => 'masked@example.com'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => 'user-42', 'email' => 'masked@example.com', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     public function test_a_user_on_the_scope_wins(): void
@@ -167,7 +167,7 @@ final class UserTest extends TestCase
         Mothtrap::configureScope(static fn($scope) => $scope->setUser(['id' => 7]));
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => '7'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '7', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
     }
 
     #[DefineEnvironment('allUserFields')]
@@ -269,7 +269,7 @@ final class UserTest extends TestCase
         Mothtrap::setUser(['plan' => 'pro']);
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => '42', 'data' => ['plan' => 'pro']], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'ip_address' => '127.0.0.1', 'data' => ['plan' => 'pro']], $this->onlyEvent()['user']);
     }
 
     protected function logLines($app): void
@@ -287,7 +287,7 @@ final class UserTest extends TestCase
         Mothtrap::resolveUserUsing(static fn(): mixed => $value);
         $this->actingAs($this->user())->get('/boom');
 
-        self::assertSame(['id' => '42'], $this->onlyEvent()['user']);
+        self::assertSame(['id' => '42', 'ip_address' => '127.0.0.1'], $this->onlyEvent()['user']);
         self::assertCount(1, LogLines::$lines);
         self::assertStringContainsString("resolveUserUsing() failed, so the event has only the id of the user: it returned {$type}, and not an array or null", LogLines::$lines[0]);
     }

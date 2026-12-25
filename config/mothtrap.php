@@ -41,12 +41,13 @@ return [
     // only the id goes out.
     'user' => null,
 
-    // Personal data that the SDK finds itself. These options act only when your
-    // app gives no user: no key 'user', no setUser() and no resolveUserUsing().
-    // send_user_ip also adds the IP address of the request to your user.
-    'send_user_email' => (bool) env('MOTHTRAP_SEND_USER_EMAIL', env('RUSTYBAR_SEND_USER_EMAIL', false)),
-    'send_user_name' => (bool) env('MOTHTRAP_SEND_USER_NAME', env('RUSTYBAR_SEND_USER_NAME', false)),
-    'send_user_ip' => (bool) env('MOTHTRAP_SEND_USER_IP', env('RUSTYBAR_SEND_USER_IP', false)),
+    // The list above is the usual way to send the email and the names. These two
+    // act only when your app chooses no fields.
+    'send_user_email' => false,
+    'send_user_name' => false,
+
+    // The IP address of the client, from $request->ip().
+    'send_user_ip' => true,
 
     // true sends the text, the numbers and the booleans in the public
     // properties of each exception, for example $orderId. A property can also

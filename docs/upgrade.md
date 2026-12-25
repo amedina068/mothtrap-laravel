@@ -16,12 +16,14 @@ CAUTION: Look at `resolveUserUsing()` and at each `setUser()` before you update.
    ```
 
 3. If your callback returns only attributes of the user, you can replace it with the key `user` of the log channel. Read [Identify the user](../README.md#identify-the-user).
-4. If you use `send_user_email` or `send_user_name` with a callback, you can remove them. They have no effect on the fields that your app gives.
-5. Look for log lines with a model, for example `Log::error('Failed', ['user' => $user])`. The event now has only the class name and the key. If you need an attribute, log this attribute.
-6. If a deploy script needs an error when `MOTHTRAP_KEY` is empty, do this check in the script. `mothtrap:deploy` now exits with code 0.
-7. If you have a daemon, look at each call of `Mothtrap::reset()`. It now also forgets the logged-in user. If the daemon has a service user, set it after each `reset()`, with `Auth::setUser($service)` or `Mothtrap::setUser(['id' => $service->id])`.
-8. If a job or a message has the same user as an earlier one, log the user in again with `Auth::setUser()`. If the guard is not a session guard, give a new user object.
-9. Run `php artisan mothtrap:test`. It shows the user fields that the events have.
+4. The events of a web request now have the IP address of the visitor. If you do not want it, set `'send_user_ip' => false` in `config/mothtrap.php`.
+5. Remove `MOTHTRAP_SEND_USER_IP`, `MOTHTRAP_SEND_USER_EMAIL` and `MOTHTRAP_SEND_USER_NAME` from `.env`, and also the names with `RUSTYBAR_`. The package does not read them now, so a variable that stays has no effect. To send the email and the names, use the key `user` of the log channel.
+6. If you published `config/mothtrap.php`, copy the three `send_user_*` lines from the new file. Your old file still reads these variables, and it keeps the address out.
+7. Look for log lines with a model, for example `Log::error('Failed', ['user' => $user])`. The event now has only the class name and the key. If you need an attribute, log this attribute.
+8. If a deploy script needs an error when `MOTHTRAP_KEY` is empty, do this check in the script. `mothtrap:deploy` now exits with code 0.
+9. If you have a daemon, look at each call of `Mothtrap::reset()`. It now also forgets the logged-in user. If the daemon has a service user, set it after each `reset()`, with `Auth::setUser($service)` or `Mothtrap::setUser(['id' => $service->id])`.
+10. If a job or a message has the same user as an earlier one, log the user in again with `Auth::setUser()`. If the guard is not a session guard, give a new user object.
+11. Run `php artisan mothtrap:test`. It shows the user fields that the events have.
 
 ## From 0.6 to 0.7
 

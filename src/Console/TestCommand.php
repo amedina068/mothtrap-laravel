@@ -62,7 +62,9 @@ final class TestCommand extends Command
      */
     private function printUserFields(): void
     {
-        if ($this->laravel->make(MothtrapManager::class)->eventUser()->hasResolver()) {
+        $manager = $this->laravel->make(MothtrapManager::class);
+        $sendsAddress = $manager->client()->options->sendUserIp;
+        if ($manager->eventUser()->hasResolver()) {
             $this->line('User fields: the callback of resolveUserUsing() chooses them.');
 
             return;
@@ -70,7 +72,8 @@ final class TestCommand extends Command
         $config = $this->laravel->make('config');
         $list = UserList::from($config);
         if ($list === null) {
-            $this->line("User fields: the events have the id. To choose more fields, set 'user' => ['id', 'username'] in the mothtrap channel of config/logging.php.");
+            $fields = $sendsAddress ? 'the id and the IP address' : 'the id';
+            $this->line("User fields: the events have {$fields}. To choose more fields, set 'user' => ['id', 'username'] in the mothtrap channel of config/logging.php.");
 
             return;
         }
@@ -82,12 +85,9 @@ final class TestCommand extends Command
         if ($list->problem() !== null) {
             $this->warn($list->problem());
         }
-        $unknown = $this->unknownAttributes($config, array_diff_assoc($list->attributes, ['id' => 'id']));
+        $unknown = $this->unknownAttributes($config, array_diff_assoc($list->attributes, ['id' => 'id'] + ($sendsAddress ? ['ip_address' => 'ip_address'] : [])));
         if ($unknown !== []) {
             $this->warn(sprintf('The user has no column and no accessor with these names, so the events do not have them: %s.', implode(', ', $unknown)));
-            if (in_array('ip_address', $unknown, true)) {
-                $this->line('For the IP address of the request, set MOTHTRAP_SEND_USER_IP=true.');
-            }
         }
     }
 

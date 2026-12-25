@@ -102,11 +102,12 @@ final class MothtrapServiceProvider extends ServiceProvider
         $failures->register();
         $authUser = $manager->eventUser()->auth();
         $queue = new QueueIntegration($this->app, $client, $gate, $failures, $authUser, (bool) ($breadcrumbs['queue'] ?? true));
-        (new EventContext($this->app, $manager, $gate, (bool) ($config['send_app_context'] ?? true)))->register($events);
+        $context = new EventContext($this->app, $manager, $gate, (bool) ($config['send_app_context'] ?? true));
+        $context->register($events);
         $queue->register($events);
         (new ConsoleIntegration($this->app, $client, $gate, $failures, $authUser, (bool) ($breadcrumbs['commands'] ?? true)))->register($events);
         (new BreadcrumbIntegration($client, $gate, $breadcrumbs))->register($events);
-        (new OctaneIntegration($manager, $gate, $queue, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
+        (new OctaneIntegration($manager, $gate, $queue, $context, (bool) $this->app->make('config')->get('octane.tick', true)))->register($events);
 
         $this->app->terminating(static function () use ($gate): void {
             $gate->flush();

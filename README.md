@@ -68,7 +68,7 @@ Run both commands as the user of PHP-FPM. Another user does not see the [outage 
 
 ## Identify the user
 
-The package finds the logged-in user of Laravel and sends only the id. To send more, add the key `user` to the `mothtrap` channel in `config/logging.php`:
+The package finds the logged-in user of Laravel and sends the id and the IP address. To send more, add the key `user` to the `mothtrap` channel in `config/logging.php`:
 
 ```php
 'mothtrap' => [
@@ -84,7 +84,7 @@ Your app decides. Each field in the list goes out, and no other option is necess
 - Mothtrap knows `id`, `username`, `email` and `name`. Each other name goes to `user.data`, for example `plan` or `phone`.
 - The list applies to all the events, also to exceptions, jobs and commands that do not use the channel. You do not need the channel in `LOG_STACK` for this.
 - The first `mothtrap` channel with the key `user` gives the list. A `stack` channel has no list of its own. With no such channel, the key `user` in `config/mothtrap.php` applies.
-- The id always goes out. An empty list sends only the id.
+- The id always goes out, also with an empty list.
 - Passwords, tokens and other credentials become `[Filtered]`.
 - The package makes no query for an event. A relation, a column that your query did not load, or an accessor or a cast that makes a query gives no field.
 
@@ -105,7 +105,7 @@ Mothtrap::resolveUserUsing(fn (User $user): array => [
 ]);
 ```
 
-If the callback returns `null`, the event has no user. If it throws, the event has only the id.
+If the callback returns `null`, the event has no user. If it throws, the event has the id and the IP address.
 
 If your app has no Laravel login, for example in a webhook, set the user of the next events:
 
@@ -247,9 +247,9 @@ php artisan vendor:publish --tag=mothtrap-config
 | `before_send` | | `null` | A class that changes or drops each event. See [Choose what to report](#choose-what-to-report). |
 | `before_breadcrumb` | | `null` | A class that changes or drops each breadcrumb. |
 | `user` | | `null` | The user fields that go out. The key `user` of the log channel wins. See [Identify the user](#identify-the-user). |
-| `send_user_email` | `MOTHTRAP_SEND_USER_EMAIL` | `false` | Sends the email of the logged-in user. It acts only when your app chooses no fields. |
-| `send_user_name` | `MOTHTRAP_SEND_USER_NAME` | `false` | Sends the `name` and the `username` of the logged-in user. It acts only when your app chooses no fields. |
-| `send_user_ip` | `MOTHTRAP_SEND_USER_IP` | `false` | Adds the IP address of the request, from `$request->ip()`, to the user. |
+| `send_user_email` | | `false` | Sends the email of the logged-in user. It acts only when your app chooses no fields. |
+| `send_user_name` | | `false` | Sends the `name` and the `username` of the logged-in user. It acts only when your app chooses no fields. |
+| `send_user_ip` | | `true` | Sends the IP address of the visitor, from `$request->ip()`. The trusted proxies of your app apply. |
 | `send_app_context` | `MOTHTRAP_SEND_APP_CONTEXT` | `true` | Sends `context()` of the exceptions and the visible data of the `Context` facade. |
 | `send_exception_properties` | `MOTHTRAP_SEND_EXCEPTION_PROPERTIES` | `false` | Sends the public properties of an exception. |
 | `request_body` | `MOTHTRAP_REQUEST_BODY` | `never` | `never`, `small` (10 KiB or less) or `always` (64 KiB or less). |
@@ -362,7 +362,7 @@ If an event is missing, set `MOTHTRAP_DEBUG=true` and read the cause in the PHP 
 
 ## Privacy
 
-- By default, the package sends only the id of the user. Your app [chooses the other fields](#identify-the-user).
+- The package sends the id of the user and the IP address of the visitor. To keep the address out, set `send_user_ip` to `false`. Your app [chooses the other fields](#identify-the-user).
 - The package sends no request body, no cookies, no `Authorization` header and no arguments of the calls.
 - The package sends the data of `context()` and of the `Context` facade. If this data must not leave the app, set `MOTHTRAP_SEND_APP_CONTEXT=false`. The hidden data of `Context` never goes out.
 - The values in the SQL of a `QueryException` become `?`, and its message has no bindings.

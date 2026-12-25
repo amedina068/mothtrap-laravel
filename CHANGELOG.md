@@ -9,8 +9,10 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 ### Changed
 
 - **Look at `resolveUserUsing()` and at each `setUser()` before you update.** Your app now decides which user fields go out. The package sends each field that you give, for example the email, the username and the phone number. Before, the email, the names and the IP address disappeared with no notice, unless an option was on. A phone number, an address and a birth date became `[Filtered]`.
-- `send_user_email` and `send_user_name` act only when your app chooses no user fields. `send_user_ip` adds the IP address of the request, but it does not replace an `ip_address` that your app gives.
-- If the callback of `resolveUserUsing()` returns `null`, the event has no user, and also no IP address. If the callback throws or returns a wrong type, the event has only the id. Before, the event had no user.
+- The events of a web request have the IP address of the visitor, from `$request->ip()`, also when nobody is logged in. An `ip_address` that your app gives stays. `'send_user_ip' => false` in `config/mothtrap.php` turns the address off.
+- The variables `MOTHTRAP_SEND_USER_IP`, `MOTHTRAP_SEND_USER_EMAIL` and `MOTHTRAP_SEND_USER_NAME`, and the same names with `RUSTYBAR_`, have no effect. The keys in `config/mothtrap.php` stay. `send_user_email` and `send_user_name` act only when your app chooses no user fields.
+- `send_user_ip` does not send the header `X-Forwarded-For`. An app that needs it adds it to `request_headers`.
+- If the callback of `resolveUserUsing()` returns `null`, the event has no user, and also no IP address. If the callback throws or returns a wrong type, the event has the id and the IP address. Before, the event had no user.
 - The id of the user is always a string.
 - An Eloquent model in a log line, in the `context()` of an exception, in the `Context` facade or in the breadcrumb of a log line gives only its class name and its key. Before, it gave its attributes, for example the name of a person.
 - `mothtrap:deploy` exits with code 0 and prints one line when `MOTHTRAP_ENABLED` is `false`, or when the URL or the key is empty. Before, it exited with code 1, and a deploy script stopped.
@@ -30,6 +32,7 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 - The user, the tags and the breadcrumbs of a closure in the schedule are no longer in the events of the next task of the same `schedule:run`.
 - In a console process, `Mothtrap::reset()` also forgets the logged-in user. So an event of a daemon does not have the user of an earlier message. An event has the user again after the app logs the user in again. In a web request, `reset()` keeps the logged-in user.
 - The user that `Context::hydrated()` logs in for a queue job is no longer in the events of the next job.
+- An event of an Octane task or tick no longer has the data of a request.
 
 ## [0.7.0] - 2026-12-24
 

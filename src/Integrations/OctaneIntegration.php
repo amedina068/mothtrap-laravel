@@ -25,6 +25,7 @@ final class OctaneIntegration
         private readonly MothtrapManager $manager,
         private readonly SendGate $gate,
         private readonly QueueIntegration $queue,
+        private readonly EventContext $context,
         private readonly bool $ticks = true,
     ) {}
 
@@ -36,9 +37,12 @@ final class OctaneIntegration
                 $this->manager->reset();
                 $this->manager->eventUser()->auth()->forget();
                 $this->inTask = $name === 'TaskReceived';
+                $this->context->setHasRequest($name === 'RequestReceived');
                 $this->gate->close();
             }));
         }
+        // The oldest versions of Octane do not have the event OperationReleased.
+        $endOfRequest = class_exists(self::EVENTS . 'OperationReleased') ? 'OperationReleased' : 'RequestTerminated';
         foreach (['RequestTerminated', 'TickTerminated'] as $name) {
             $events->listen(self::EVENTS . $name, $this->gate->listener(function (): void {
                 $this->end();
@@ -56,6 +60,9 @@ final class OctaneIntegration
                 }
             }));
         }
+        $events->listen(self::EVENTS . $endOfRequest, $this->gate->listener(function (): void {
+            $this->context->setHasRequest(false);
+        }));
         $events->listen(self::EVENTS . 'WorkerStopping', $this->gate->listener(function (): void {
             $this->end();
             $this->gate->flush();

@@ -79,7 +79,7 @@ final class MothtrapManager
      * callback wins over the list. The callback gets the user that
      * the app loaded. Each field that it returns goes out, for example
      * ['id' => $user->id, 'email' => $user->email]. With null, the event has no
-     * user. If the callback throws, the event has only the id.
+     * user. If the callback throws, the event has only the id of the user.
      *
      * @param  callable(Authenticatable): (array<string, mixed>|object|null)  $resolver
      */

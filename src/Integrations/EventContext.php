@@ -27,6 +27,7 @@ use Mothtrap\Laravel\MothtrapManager;
 use Mothtrap\ModelKeys;
 use ReflectionClass;
 use Symfony\Component\ErrorHandler\Error\FatalError;
+use Symfony\Component\HttpFoundation\Exception\ConflictingHeadersException;
 use Throwable;
 
 /**
@@ -43,6 +44,12 @@ final class EventContext
 
     private ?BladeFrames $blade = null;
 
+    /**
+     * An Octane worker always has a request in the container: the fake request
+     * of its start, or the request before. See OctaneIntegration.
+     */
+    private bool $hasRequest;
+
     public function __construct(
         private readonly Container $app,
         private readonly MothtrapManager $manager,
@@ -51,6 +58,15 @@ final class EventContext
     ) {
         $this->client = $manager->client();
         $this->collector = new RequestCollector($this->client->options);
+        $this->hasRequest = ! isset($_SERVER['LARAVEL_OCTANE']) && getenv('LARAVEL_OCTANE') === false;
+    }
+
+    /**
+     * Octane tells when a request starts, and when other work starts.
+     */
+    public function setHasRequest(bool $hasRequest): void
+    {
+        $this->hasRequest = $hasRequest;
     }
 
     public function register(Dispatcher $events): void
@@ -157,7 +173,7 @@ final class EventContext
         if ($kept !== null) {
             return $kept;
         }
-        $request = $this->app->bound('request') ? $this->app->make('request') : null;
+        $request = $this->hasRequest && $this->app->bound('request') ? $this->app->make('request') : null;
         $route = $request instanceof Request ? $request->route() : null;
         if (! $request instanceof Request || ! $route instanceof Route) {
             return $current;
@@ -329,7 +345,7 @@ final class EventContext
      */
     private function addRequest(array $event): array
     {
-        if (isset($event['request']) || ! $this->app->bound('request')) {
+        if (! $this->hasRequest || isset($event['request']) || ! $this->app->bound('request')) {
             return $event;
         }
         $request = $this->app->make('request');
@@ -372,8 +388,10 @@ final class EventContext
         }
         $event['request'] = $data;
 
-        if ($this->client->options->sendUserIp) {
-            $event = (new FoundUser(ipAddress: $request->ip()))->addTo($event, $this->client->options);
+        // A command can make a request to its own app, and a test does this. In a
+        // command, the address is the address of the server.
+        if ($this->client->options->sendUserIp && (! $inConsole || $this->app->runningUnitTests())) {
+            $event = (new FoundUser(ipAddress: self::clientAddress($request)))->addTo($event, $this->client->options);
         }
         $trace = RequestCollector::trace($request->headers->get('traceparent'));
         if ($trace !== null && ! isset($event['trace'])) {
@@ -389,6 +407,19 @@ final class EventContext
         }
 
         return $event;
+    }
+
+    /**
+     * The address of the client, with the trusted proxies of the app.
+     */
+    private static function clientAddress(Request $request): ?string
+    {
+        try {
+            return $request->ip();
+        } catch (ConflictingHeadersException) {
+            // Two headers of the proxies have different addresses.
+            return null;
+        }
     }
 
     public static function transaction(Request $request, Route $route): string

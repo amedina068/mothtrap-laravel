@@ -343,7 +343,7 @@ final class UserListTest extends TestCase
 
         $events = $this->sentEvents();
         self::assertSame(['boom', 'in the job', 'in the command', 'in the channel'], array_map(static fn(array $event): string => $event['exceptions'][0]['message'] ?? $event['message']['formatted'], $events));
-        self::assertSame(array_fill(0, 4, ['id' => '42', 'username' => 'ana1']), array_column($events, 'user'));
+        self::assertSame(array_fill(0, 4, ['id' => '42', 'username' => 'ana1', 'ip_address' => '127.0.0.1']), array_column($events, 'user'));
     }
 
     public function test_current_user_gives_the_fields_of_the_event(): void
@@ -403,8 +403,7 @@ final class UserListTest extends TestCase
         $output = Artisan::output();
 
         self::assertStringContainsString('User fields: id, username (attribute nickname), label, boss, full_name, ip_address. The list is in the channel mothtrap in config/logging.php.', $output);
-        self::assertStringContainsString('so the events do not have them: boss, full_name, ip_address.', $output);
-        self::assertStringContainsString('MOTHTRAP_SEND_USER_IP=true', $output);
+        self::assertStringContainsString('so the events do not have them: boss, full_name.', $output);
     }
 
     public function test_the_test_command_shows_how_to_choose_the_fields(): void

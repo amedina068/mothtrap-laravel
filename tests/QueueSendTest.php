@@ -247,7 +247,7 @@ final class QueueSendTest extends TestCase
             self::assertSame('GET /caught', $event['transaction']);
             self::assertArrayNotHasKey('job', $event['contexts']);
             self::assertArrayNotHasKey('tags', $event);
-            self::assertArrayNotHasKey('user', $event);
+            self::assertSame(['ip_address' => '127.0.0.1'], $event['user']);
             self::assertSame($steps, array_slice(array_column($event['breadcrumbs'], 'message'), 0, 5));
         }
         self::assertSame(['wrapped', 'middle', 'the job'], array_column($this->eventOf('wrapped')['exceptions'], 'message'));
@@ -255,7 +255,7 @@ final class QueueSendTest extends TestCase
         self::assertSame(ScriptedJob::class, $event['transaction']);
         self::assertSame('sync', $event['contexts']['job']['connection']);
         self::assertSame(['in_job' => 'yes'], $event['tags']);
-        self::assertSame(['id' => '7'], $event['user']);
+        self::assertSame(['id' => '7', 'ip_address' => '127.0.0.1'], $event['user']);
         self::assertSame([...$steps, 'after the job', 'wrapped'], array_column($event['breadcrumbs'], 'message'));
         self::assertSame('GET', $event['request']['method']);
     }
@@ -278,7 +278,7 @@ final class QueueSendTest extends TestCase
 
         self::assertSame(ScriptedJob::class, $event['transaction']);
         self::assertSame(ScriptedJob::class, $event['contexts']['job']['name']);
-        self::assertSame(['id' => '7'], $event['user']);
+        self::assertSame(['id' => '7', 'ip_address' => '127.0.0.1'], $event['user']);
         self::assertEquals(['in_request' => 'yes', 'in_job' => 'yes'], $event['tags']);
         self::assertSame(
             ['GET /uncaught', 'a step of the request', 'Processing ' . ScriptedJob::class, 'a step of the job', 'Failed ' . ScriptedJob::class],
