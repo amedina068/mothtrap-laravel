@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mothtrap\Laravel\Tests;
 
 use Exception;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Scheduling\CacheEventMutex;
@@ -163,12 +164,33 @@ final class ConsoleTest extends TestCase
         [$first, $second] = $this->sentEvents();
 
         self::assertSame('first', $first['contexts']['schedule']['description']);
-        self::assertSame(['id' => 42], $first['user']);
+        self::assertSame(['id' => '42'], $first['user']);
         self::assertSame('schedule:run', $second['transaction']);
         self::assertArrayNotHasKey('schedule', $second['contexts']);
         self::assertArrayNotHasKey('job', $second['contexts']);
         self::assertArrayNotHasKey('user', $second);
         self::assertCount(2, $second['exceptions']);
+    }
+
+    public function test_the_user_of_a_scheduled_task_is_not_in_the_next_task(): void
+    {
+        $schedule = $this->app->make(Schedule::class);
+        $schedule->call(static function (): never {
+            Mothtrap::getScope()->setUser(['id' => 42, 'email' => 'ana@example.com'])->setTag('of', 'the first task');
+            throw new RuntimeException('the first task');
+        })->name('first')->everyMinute();
+        $schedule->call(static fn() => throw new RuntimeException('the second task'))->name('second')->everyMinute();
+        $schedule->call(static fn() => auth()->setUser(new GenericUser(['id' => 43])))->name('third')->everyMinute();
+        $schedule->call(static fn() => throw new RuntimeException('the fourth task'))->name('fourth')->everyMinute();
+        $this->artisan('schedule:run')->run();
+        [$first, $second, $fourth] = $this->sentEvents();
+
+        self::assertSame(['id' => '42', 'email' => 'ana@example.com'], $first['user']);
+        self::assertSame(['of' => 'the first task'], $first['tags']);
+        foreach ([$second, $fourth] as $event) {
+            self::assertArrayNotHasKey('user', $event);
+            self::assertArrayNotHasKey('tags', $event);
+        }
     }
 
     public function test_the_report_rules_of_the_app_apply_to_a_scheduled_task(): void

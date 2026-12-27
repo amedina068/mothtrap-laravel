@@ -20,15 +20,16 @@ use Mothtrap\Transport\SendResult;
  * Sends one deploy item (protocol 1.2) and prints the result. A deploy script
  * runs it after the new release is live.
  *
- * The exit code is 1 for a mistake that a person must correct, which the
- * command finds with no request. When the server does not answer or refuses
+ * When the SDK is off, the command does nothing and the exit code is 0. The
+ * exit code is 1 for a mistake that a person must correct, which the command
+ * finds with no request. When the server does not answer or refuses
  * the deploy, the exit code is 0, because the release of the app is good. The
  * option --strict gives exit code 1 for these cases too.
  */
 final class DeployCommand extends Command
 {
     /** The refusals of the SDK itself. A person must correct the setup. */
-    private const SETUP_CODES = ['browser_key', 'missing_url_or_key', 'malformed_key', 'invalid_url', 'sdk_disabled'];
+    private const SETUP_CODES = ['browser_key', 'malformed_key', 'invalid_url'];
 
     protected $signature = 'mothtrap:deploy
         {--environment= : The environment. The default is the configured environment, else APP_ENV.}
@@ -47,21 +48,18 @@ final class DeployCommand extends Command
         $mothtrap = $config->get('mothtrap');
         $mothtrap = is_array($mothtrap) ? $mothtrap : [];
 
-        if (empty($mothtrap['url'])) {
-            $this->error('MOTHTRAP_URL is empty. Set it to the URL of the Mothtrap server, then run php artisan config:clear.');
+        // The app turned the SDK off, so the deploy script must continue. The
+        // command does not turn the SDK on (audit P14).
+        $off = match (true) {
+            ! ClientFactory::isTurnedOn($mothtrap) => 'MOTHTRAP_ENABLED is false',
+            empty($mothtrap['url']) => 'MOTHTRAP_URL is empty',
+            empty($mothtrap['key']) => 'MOTHTRAP_KEY is empty',
+            default => null,
+        };
+        if ($off !== null) {
+            $this->line($off . ', so the command sent no deploy.');
 
-            return self::FAILURE;
-        }
-        if (empty($mothtrap['key'])) {
-            $this->error('MOTHTRAP_KEY is empty. Set it to the server key of the project (mts_...), then run php artisan config:clear.');
-
-            return self::FAILURE;
-        }
-        // The command does not turn on an SDK that the app turned off (audit P14).
-        if (! ClientFactory::isTurnedOn($mothtrap)) {
-            $this->error('MOTHTRAP_ENABLED is false, so the SDK sends nothing. Set MOTHTRAP_ENABLED=true, then run php artisan config:clear.');
-
-            return self::FAILURE;
+            return self::SUCCESS;
         }
 
         $release = $this->stringOption('release') ?? self::configuredRelease($mothtrap['release'] ?? null);

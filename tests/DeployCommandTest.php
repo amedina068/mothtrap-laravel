@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mothtrap\Laravel\Tests;
 
+use Illuminate\Support\Facades\Artisan;
 use Mothtrap\Laravel\Tests\Support\ReferenceServer;
 use Mothtrap\Laravel\Tests\Support\Schema;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
@@ -241,11 +242,11 @@ final class DeployCommandTest extends TestCase
     }
 
     #[DefineEnvironment('noKey')]
-    public function test_no_server_key_fails_with_a_clear_message(): void
+    public function test_no_server_key_does_not_stop_the_deploy_script(): void
     {
         $this->artisan('mothtrap:deploy')
-            ->expectsOutput('MOTHTRAP_KEY is empty. Set it to the server key of the project (mts_...), then run php artisan config:clear.')
-            ->assertExitCode(1);
+            ->expectsOutput('MOTHTRAP_KEY is empty, so the command sent no deploy.')
+            ->assertExitCode(0);
 
         self::assertSame([], $this->transport->batches);
     }
@@ -256,11 +257,13 @@ final class DeployCommandTest extends TestCase
     }
 
     #[DefineEnvironment('noUrl')]
-    public function test_no_url_fails_with_a_clear_message(): void
+    public function test_no_url_does_not_stop_the_deploy_script(): void
     {
         $this->artisan('mothtrap:deploy')
-            ->expectsOutputToContain('MOTHTRAP_URL is empty.')
-            ->assertExitCode(1);
+            ->expectsOutput('MOTHTRAP_URL is empty, so the command sent no deploy.')
+            ->assertExitCode(0);
+
+        self::assertSame([], $this->transport->batches);
     }
 
     protected function disabled($app): void
@@ -271,9 +274,10 @@ final class DeployCommandTest extends TestCase
     #[DefineEnvironment('disabled')]
     public function test_a_turned_off_sdk_sends_no_deploy(): void
     {
-        $this->artisan('mothtrap:deploy')
-            ->expectsOutputToContain('MOTHTRAP_ENABLED is false')
-            ->assertExitCode(1);
+        foreach ([[], ['--strict' => true]] as $options) {
+            $exitCode = Artisan::call('mothtrap:deploy', $options);
+            self::assertSame([0, "MOTHTRAP_ENABLED is false, so the command sent no deploy.\n"], [$exitCode, str_replace(PHP_EOL, "\n", Artisan::output())]);
+        }
 
         self::assertSame([], $this->transport->batches);
     }

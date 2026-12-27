@@ -24,8 +24,9 @@ final class SqlText
      * If no column has the name "x", SQLite reads "x" as a text. So a text in
      * double quotes is a name only at the place of a table, or next to a dot.
      * The words "distinct from" match first, because a value comes after them.
+     * A comment can be between the two words.
      */
-    private const SQLITE_NAME = '\bdistinct\s++from\b|(?:\b(?:from|join|into|update|table)\s++|\.)"(?:[^"]++|"")*+"|"(?:[^"]++|"")*+"(?=\.["`\[a-z_*\x80-\xff])';
+    private const SQLITE_NAME = '\bdistinct(?:\s|/\*.*?\*/|--[^\n]*+)++from\b|(?:\b(?:from|join|into|update|table)\s++|\.)"(?:[^"]++|"")*+"|"(?:[^"]++|"")*+"(?=\.["`\[a-z_*\x80-\xff])';
 
     /**
      * Laravel 11 and later write " (Connection: mysql, SQL: ...)". Older
@@ -91,7 +92,8 @@ final class SqlText
 
                     return ' ';
                 }
-                if ($match['open'] !== null) {
+                // A comment in "distinct from" can have a value.
+                if ($match['open'] !== null || preg_match('~^distinct\s*+[/\-]~i', $match['name'] ?? '') === 1) {
                     $certain = false;
                 }
 

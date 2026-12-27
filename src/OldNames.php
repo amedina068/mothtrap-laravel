@@ -22,8 +22,8 @@ final class OldNames
 {
     /** The env names of config/mothtrap.php, with no prefix. */
     public const ENV_NAMES = [
-        'URL', 'KEY', 'ENABLED', 'ENVIRONMENT', 'RELEASE', 'SAMPLE_RATE', 'SEND_USER_EMAIL',
-        'SEND_USER_NAME', 'SEND_USER_IP', 'REQUEST_BODY', 'MODE', 'CACHE_STORE',
+        'URL', 'KEY', 'ENABLED', 'ENVIRONMENT', 'RELEASE', 'SAMPLE_RATE',
+        'REQUEST_BODY', 'MODE', 'CACHE_STORE',
     ];
 
     public static function apply(Repository $config, SdkLogger $logger): void

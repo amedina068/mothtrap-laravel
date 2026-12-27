@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "27e6bd59c26d030a376414cd0767ce55",
+    "content-hash": "54d73ffb3b5908b363bcfb405997368e",
     "packages": [
         {
             "name": "brick/math",
@@ -2563,13 +2563,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../..",
-                "reference": "df1444b764dc6e695b572ae9ecefdbf4dfc60b08"
+                "reference": "40360596e1b156f24c41a8b229358c6a0f0fe28f"
             },
             "require": {
                 "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "monolog/monolog": "^3.0",
-                "mothtrap/mothtrap-php": "^0.7.0",
+                "mothtrap/mothtrap-php": "^0.8.0",
                 "php": "^8.2"
             },
             "require-dev": {
@@ -2585,7 +2585,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.6.x-dev"
+                    "dev-main": "0.7.x-dev"
                 },
                 "laravel": {
                     "providers": [
@@ -2655,16 +2655,16 @@
         },
         {
             "name": "mothtrap/mothtrap-php",
-            "version": "v0.7.0",
+            "version": "v0.8.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/amedina068/mothtrap-php.git",
-                "reference": "ca643e03205e6fb50d04af4d8878c31d2570b0fe"
+                "reference": "581e87e1729fc96d2dffaa5539d95f363bd2c2bf"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/ca643e03205e6fb50d04af4d8878c31d2570b0fe",
-                "reference": "ca643e03205e6fb50d04af4d8878c31d2570b0fe",
+                "url": "https://api.github.com/repos/amedina068/mothtrap-php/zipball/581e87e1729fc96d2dffaa5539d95f363bd2c2bf",
+                "reference": "581e87e1729fc96d2dffaa5539d95f363bd2c2bf",
                 "shasum": ""
             },
             "require": {
@@ -2691,7 +2691,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.7.x-dev"
+                    "dev-main": "0.8.x-dev"
                 }
             },
             "autoload": {
@@ -2724,7 +2724,7 @@
                 "issues": "https://github.com/amedina068/mothtrap-php/issues",
                 "source": "https://github.com/amedina068/mothtrap-php"
             },
-            "time": "2026-12-24T06:15:31+00:00"
+            "time": "2026-12-24T09:52:26+00:00"
         },
         {
             "name": "nesbot/carbon",

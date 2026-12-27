@@ -12,6 +12,8 @@ use Mothtrap\Laravel\MothtrapManager;
  * @method static ?string captureMessage(string $message, \Mothtrap\Level|string $level = \Mothtrap\Level::Info, array<array-key, mixed> $params = [], array<string, mixed> $fields = [])
  * @method static ?string captureEvent(array<mixed> $event, ?\Throwable $hint = null)
  * @method static void addBreadcrumb(string $message = '', string $category = 'default', string $type = 'default', \Mothtrap\Level $level = \Mothtrap\Level::Info, array<string, mixed> $data = [])
+ * @method static void setUser(array<string, mixed>|object|null $user)
+ * @method static array<string, mixed>|null currentUser()
  * @method static void configureScope(callable $callback)
  * @method static mixed withScope(callable $callback)
  * @method static \Mothtrap\Scope getScope()

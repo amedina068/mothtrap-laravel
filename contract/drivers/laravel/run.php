@@ -87,7 +87,6 @@ env_set('MOTHTRAP_KEY', (string) getenv('MOTHTRAP_SERVER_KEY'));
 $errorLog = tempnam(sys_get_temp_dir(), 'mothtrap-driver-');
 ini_set('error_log', (string) $errorLog);
 match ($scenario) {
-    'user_opt_in' => env_set('MOTHTRAP_SEND_USER_EMAIL', 'true'),
     'pii_server_scrub' => env_set('MOTHTRAP_REQUEST_BODY', 'always'),
     'invalid_key' => env_set('MOTHTRAP_KEY', (string) getenv('MOTHTRAP_DISABLED_SERVER_KEY')),
     default => null,
@@ -106,6 +105,9 @@ $app = Testbench::create(
             $config->set('logging.default', 'stack');
             $config->set('logging.channels.stack', ['driver' => 'stack', 'channels' => ['mothtrap'], 'ignore_exceptions' => false]);
             $config->set('logging.channels.mothtrap', ['driver' => 'mothtrap', 'level' => $scenario === 'log_levels' ? 'debug' : 'warning']);
+            if ($scenario === 'user_opt_in') {
+                $config->set('logging.channels.mothtrap.user', ['id', 'email']);
+            }
             $config->set('queue.default', 'database');
             $config->set('queue.connections.database', ['driver' => 'database', 'connection' => 'testing', 'table' => 'jobs', 'queue' => 'default', 'retry_after' => 90]);
             $config->set('queue.failed.driver', 'null');

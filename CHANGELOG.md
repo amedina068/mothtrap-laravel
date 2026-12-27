@@ -4,6 +4,65 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- **Look at `resolveUserUsing()` and at each `setUser()` before you update.** Your app now decides which user fields go out. The package sends each field that you give, for example the email, the username and the phone number. Before, the email, the names and the IP address disappeared with no notice, unless an option was on. A phone number, an address and a birth date became `[Filtered]`.
+- The events of a web request have the IP address of the visitor, from `$request->ip()`, also when nobody is logged in. An `ip_address` that your app gives stays. `'send_user_ip' => false` in `config/mothtrap.php` turns the address off.
+- The variables `MOTHTRAP_SEND_USER_IP`, `MOTHTRAP_SEND_USER_EMAIL` and `MOTHTRAP_SEND_USER_NAME`, and the same names with `RUSTYBAR_`, have no effect. The keys in `config/mothtrap.php` stay. `send_user_email` and `send_user_name` act only when your app chooses no user fields.
+- `send_user_ip` does not send the header `X-Forwarded-For`. An app that needs it adds it to `request_headers`.
+- If the callback of `resolveUserUsing()` returns `null`, the event has no user, and also no IP address. If the callback throws or returns a wrong type, the event has the id and the IP address. Before, the event had no user.
+- The id of the user is always a string.
+- An Eloquent model in a log line, in the `context()` of an exception, in the `Context` facade or in the breadcrumb of a log line gives only its class name and its key. Before, it gave its attributes, for example the name of a person.
+- `mothtrap:deploy` exits with code 0 and prints one line when `MOTHTRAP_ENABLED` is `false`, or when the URL or the key is empty. Before, it exited with code 1, and a deploy script stopped.
+- The package requires `mothtrap/mothtrap-php` `^0.9.0`. Its CHANGELOG has the other changes.
+
+### Added
+
+- The key `user` of the `mothtrap` channel in `config/logging.php`, for example `'user' => ['id', 'username']`. The list chooses the user fields of all the events, with no code. The same key is in `config/mothtrap.php`. The README section "Identify the user" describes it.
+- `Mothtrap::setUser()` in the facade. An object, for example a model, gives only its id.
+- `Mothtrap::currentUser()` returns the user fields of the events, for example to give them to the browser SDK.
+- `mothtrap:test` prints the user fields that the events have, and the names in the list that the user model does not have.
+
+### Fixed
+
+- `mothtrap:test` works directly after you make a key. The server knows a new key only after some seconds, so the command tries again for 8 seconds.
+- The user that a queue job logs in is no longer in the events of the next job of the worker. Before, this occurred when a job called `Auth::login()` or `Auth::setUser()`.
+- The user, the tags and the breadcrumbs of a closure in the schedule are no longer in the events of the next task of the same `schedule:run`.
+- In a console process, `Mothtrap::reset()` also forgets the logged-in user. So an event of a daemon does not have the user of an earlier message. An event has the user again after the app logs the user in again. In a web request, `reset()` keeps the logged-in user.
+- The user that `Context::hydrated()` logs in for a queue job is no longer in the events of the next job.
+- An event of an Octane task or tick no longer has the data of a request.
+
+## [0.7.0] - 2026-12-24
+
+### Changed
+
+- **Look at `scrub` in `config/mothtrap.php` before you update.** `'scrub' => false` had no effect before. Now it turns the scrubber off, and secrets leave the app.
+- These keys of `config/mothtrap.php` also had no effect before, and now they have one: `scrub_allow`, `include_frame_vars`, `context_lines`, `before_breadcrumb`, `dist`, `compress`, and each other option of `mothtrap-php` that applies in Laravel.
+- If a value in `config/mothtrap.php` is not valid, the default of that key applies, and the PHP error log gets one line. Before, a wrong `mode` or `timeout` turned the SDK off. A wrong `url`, `key`, `before_send` or `scrub_fields` still turns it off.
+- The package requires `mothtrap/mothtrap-php` `^0.8.0`. Its CHANGELOG has the other changes.
+- The scrubber keeps `author`, `author_id`, `token_count`, `session_minutes`, `boarding_pass`, `country[code]`, `error[code]`, `sort[key]` and similar names. Before, their values were `[Filtered]`. To filter a name again, add it to `scrub_fields`.
+- `contexts.exception` has the code of an exception, when it is not 0, and the SQLSTATE of a database error.
+- An event has `extra.exception_context`: the result of `context()` of the exception and of `buildContextUsing()`. It has `contexts.laravel`: the visible data of the `Context` facade, also in a queue job. The scrubber applies to both. `send_app_context` (`MOTHTRAP_SEND_APP_CONTEXT`) turns them off. With it, `context()` runs two times for each report: one time for the event, and one time for the log of Laravel.
+- An exception that your code gives to `report()` has `handled: true`. Before, it had `handled: false`.
+- An exception has the level that your app set with `$exceptions->level()`. Before, the level was always `error`.
+- A log line with an exception has its own text in `extra.log_message`.
+- An unknown field of the user, for example `plan`, goes to `user.data`. Before, it disappeared. The names of a person need `send_user_name`, and an IP address needs `send_user_ip`. A phone number, an address and a birth date become `[Filtered]`, unless `scrub_allow` has the name. The key rules of the scrubber apply to these fields also with `'scrub' => false`.
+- A stack in a text, for example from `getTraceAsString()`, has no arguments of the calls. If your app logs such a text as the message, and `zend.exception_ignore_args` is off, Mothtrap makes a new issue one time.
+
+### Added
+
+- The configuration keys `min_level` (`MOTHTRAP_MIN_LEVEL`), `ignore_messages`, `ignore_transactions`, `ignore_loggers` and `debug` (`MOTHTRAP_DEBUG`). The README section "Choose what to report" describes them.
+- The configuration keys `tags`, `scrub_allow`, `scrub`, `before_breadcrumb`, `context_lines`, `include_frame_vars`, `dist` and `compress`.
+- The package logs one line with the keys of `config/mothtrap.php` that have no effect, for example a key with a typing error.
+
+### Fixed
+
+- Under Octane, the log channel lost all its events when the first request of a worker wrote no log line. The events of the exception handler arrived.
+- A text in a log line that looks like an exception cannot select a line of a config file. Before, this was possible in an app with no config cache.
+- In SQLite, `contexts.database` has no value after `is distinct from` with a comment between the words.
+
 ## [0.6.0] - 2026-12-24
 
 ### Changed
