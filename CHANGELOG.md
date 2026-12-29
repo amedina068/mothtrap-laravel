@@ -4,9 +4,17 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
+In short:
+
+- The scrubber finds more secrets, for example the URL of a webhook and a private key with no END line.
+- In the data that your app writes, `code` and `key` with a usual value now stay visible, for example `code: "E1234"`. Version 0.8 filtered all of them. A random value with small letters, capitals and digits is still `[Filtered]`, and also a hash of 32 or more characters.
+- A large event keeps its small values, for example the id of an order. A long text becomes `[Truncated]` when the event has more than about 200,000 characters.
+
 ### Changed
 
-- The package requires `mothtrap/mothtrap-php` `^0.10.0`. Its scrubber has the rules of the Mothtrap server and finds more secrets. Its CHANGELOG has the other changes.
+- The package requires `mothtrap/mothtrap-php` `^0.10.0`. Its scrubber has the rules of the Mothtrap server. Some methods of `Scrubber` are gone. Its [CHANGELOG](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md) has all the changes.
 - A filtered option in the command line of a scheduled task keeps its quotes, for example `--password='[Filtered]'`.
 - If the `context()` of an exception, the `Context` facade or the user has very much text, the texts after the limit become `[Truncated]`. The small values stay. Before, the SDK could remove all the data of a large part.
 

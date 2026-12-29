@@ -19,7 +19,7 @@ use Throwable;
  */
 final class ClientFactory
 {
-    public const VERSION = '0.8.0';
+    public const VERSION = '0.9.0';
 
     public const SDK_NAME = 'mothtrap.php.laravel';
 
