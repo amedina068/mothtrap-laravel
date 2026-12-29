@@ -4,6 +4,12 @@ All notable changes to `mothtrap/mothtrap-laravel` (formerly `rustybar/rustybar-
 
 ## [Unreleased]
 
+### Changed
+
+- The package requires `mothtrap/mothtrap-php` `^0.10.0`. Its scrubber has the rules of the Mothtrap server and finds more secrets. Its CHANGELOG has the other changes.
+- A filtered option in the command line of a scheduled task keeps its quotes, for example `--password='[Filtered]'`.
+- If the `context()` of an exception, the `Context` facade or the user has very much text, the texts after the limit become `[Truncated]`. The small values stay. Before, the SDK could remove all the data of a large part.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed
