@@ -4,6 +4,18 @@ The [changelog](../CHANGELOG.md) has all the changes of each version. If you ski
 
 After each upgrade, run `php artisan config:cache`. Then restart the workers with `php artisan queue:restart`, `php artisan horizon:terminate` or `php artisan octane:reload`.
 
+## From 0.8 to 0.9
+
+1. Install the new version:
+
+   ```sh
+   composer require "mothtrap/mothtrap-laravel:^0.9" --with-dependencies
+   ```
+
+2. `code` and `key` with a usual value now go out. If one of these values must not leave your app, add its name to `scrub_fields` in `config/mothtrap.php`.
+3. If a test of your app compares a filtered text, run it. A value in quotes now keeps its quotes, for example `--password='[Filtered]'`.
+4. If your code calls `Scrubber` of `mothtrap-php`, read "Removed" in the [changelog of mothtrap-php](https://github.com/amedina068/mothtrap-php/blob/main/CHANGELOG.md).
+
 ## From 0.7 to 0.8
 
 CAUTION: Look at `resolveUserUsing()` and at each `setUser()` before you update. The package now sends each field that they give, also the email, the names, the phone number and the IP address. Version 0.7 removed these fields or replaced them with `[Filtered]`, unless an option was on.

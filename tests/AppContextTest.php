@@ -133,9 +133,11 @@ final class AppContextTest extends TestCase
         $event = $this->onlyEvent();
 
         self::assertSame(['id' => 42], $event['extra']['order']);
-        self::assertStringContainsString('too large', $event['extra']['exception_context']);
-        self::assertStringContainsString('too large', $event['contexts']['laravel']['_mothtrap']);
-        self::assertStringContainsString('too large', $event['user']['data']['history']);
+        // The scrubber reads a limited number of characters. It puts "[Truncated]" in
+        // place of the other texts, so the event is smaller than its limit.
+        foreach ([$event['extra']['exception_context'], $event['contexts']['laravel'], $event['user']['data']['history']] as $data) {
+            self::assertStringContainsString('[Truncated]', (string) json_encode($data));
+        }
         self::assertArrayHasKey('framework', $event['contexts']);
         self::assertNotEmpty($event['exceptions'][0]['frames'][0]['context']);
     }

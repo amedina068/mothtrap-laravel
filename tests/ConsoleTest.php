@@ -278,7 +278,7 @@ final class ConsoleTest extends TestCase
             }
         }
         self::assertStringNotContainsString('hunter2', (string) json_encode($events));
-        self::assertStringContainsString('sync:run --password=[Filtered] --page=', $events[0]['contexts']['schedule']['command']);
+        self::assertStringContainsString("sync:run --password='[Filtered]' --page=", $events[0]['contexts']['schedule']['command']);
         self::assertStringEndsWith('--api-token [Filtered]', $events[0]['contexts']['schedule']['command']);
         self::assertStringEndsWith('--api-token [Filtered]', $events[0]['transaction']);
         self::assertStringEndsWith('--api-token [Filtered] failed with exit code [1].', $events[0]['exceptions'][0]['message']);

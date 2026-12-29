@@ -436,6 +436,7 @@ The package writes its problems to the PHP error log (`error_log` in `php.ini`) 
 
 | SDK | `mothtrap-php` | PHP | Laravel | Protocol | Oldest Mothtrap server |
 |---|---|---|---|---|---|
+| 0.9 | 0.10 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.8 | 0.9 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.7 | 0.8 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
 | 0.6 | 0.7 | 8.2 to 8.5 | 11, 12, 13 | 1.3 | v0.4.0. Deploys need v0.6.0. |
